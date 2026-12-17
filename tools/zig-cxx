@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+args=()
+for arg in "$@"; do
+  case "$arg" in -lsynchronization) arg=-lapi-ms-win-core-synch-l1-2-0;; --target=*|-lstdc++|-lgcc|-lgcc_eh|-l:libpthread.a|-Wl,--disable-auto-image-base|-Wl,-O1|-lgcc_s|-lmingw32|-lmingwex|-lmsvcrt|-Wl,-Bdynamic|-Wl,-Bstatic|-nodefaultlibs) continue;; esac
+  args+=("$arg")
+done
+exec "${ZIG:-zig}" c++ -target x86_64-windows-gnu -fno-exceptions -fno-rtti "${args[@]}"
