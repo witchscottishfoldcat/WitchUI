@@ -1,16 +1,59 @@
-# WitchUI SDK 0.9
+# WitchUI SDK 0.9.0
 
-适用于 macOS 和 Windows 的 Rust 原生桌面 UI 源码包。保留整个 WitchUI 文件夹。使用支持 2024 edition 的稳定版 Rust，macOS 需 Xcode 命令行工具，Windows 需 MSVC C++ 桌面工具和 Windows SDK。
+The SDK contains the public Rust crate, its core library, macOS and Windows backends, build script and Cargo lockfile. It builds independently of the demo applications, Python tools and CI files.
 
-在应用的 Cargo.toml 中加入以下依赖，按实际位置修改路径。
+[Download SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-SDK-0.9.0.zip) · [Release notes](https://github.com/witchscottishfoldcat/WitchUI/releases/tag/v0.9.0) · [API guide](https://github.com/witchscottishfoldcat/WitchUI/blob/v0.9.0/docs/API-0.9.md) · [简体中文](https://github.com/witchscottishfoldcat/WitchUI/blob/v0.9.0/docs/SDK.zh-CN.md)
+
+## Install
+
+Use a recent stable Rust toolchain supporting edition 2024. Cargo invokes the native toolchain through the build script. Install Xcode Command Line Tools on macOS or the MSVC C++ desktop tools and Windows SDK on Windows. The first build downloads dependencies unless they are already cached.
+
+Extract the archive into a new working directory. The path to the crate is the folder containing both `Cargo.toml` and `core/`. From that folder, check the SDK and generate local API documentation.
+
+```sh
+cargo build --release --locked --lib
+cargo doc --locked --all-features --no-deps --open
+```
+
+## Use it in a Rust project
+
+Keep your app next to the extracted folder, for example `work/MyApp/` and `work/WitchUI/`. Add this line to the application's dependencies.
 
 ```toml
 [dependencies]
 witchui = { path = "../WitchUI", version = "=0.9.0", default-features = false }
 ```
 
-窗口和基础组件可直接使用。需要声明式组件时启用 `view`，动画选 `motion`，辅助功能选 `accessibility`，2D 矢量选 `vector`。图片、SVG 与合成可以分别启用 `image-decode`、`svg`、`effects`。`studio` 是这些图形能力与系统文件选择器的组合开关。演示应用和开发工具由独立包提供。
+The default configuration supports custom drawing with `App`. To enable declarative UI, add `features = ["view"]` to that dependency. Here is a minimal default-feature `src/main.rs`.
 
-在 SDK 目录执行 `cargo build --locked --release --lib` 构建，在 `cargo doc --locked --all-features --no-deps --open` 中查看 API。第一次构建需从 Cargo 注册表获取第三方依赖，第三方声明见 `docs/dependencies.tsv`。本包不包含预编译运行时。原生宿主 ABI 9，需与 Rust 库同步构建。
+```rust
+use witchui::prelude::*;
 
-如果还需要运行演示或使用开发工具，将相应附加包解压到同一父目录，与现有 WitchUI 目录合并。各包文件互不覆盖。
+struct Hello;
+
+impl App for Hello {
+    fn event(&mut self, event: Event<'_>) -> Update {
+        match event {
+            Event::Resize(_) => Update::Redraw,
+            _ => Update::Idle,
+        }
+    }
+
+    fn draw(&mut self, frame: &mut Frame<'_>) {
+        frame.fill(frame.dirty(), 0xf6f4ee, 0.);
+        frame.label(Point { x: 24., y: 24. }, 300., "Hello, WitchUI!", Text::new(20., 0x16594f));
+    }
+}
+
+fn main() -> std::io::Result<()> {
+    run(Window::new("Hello", 420., 220.), Hello)
+}
+```
+
+Run `cargo run --release` in your app directory. Your application maintains its own lockfile. Rebuild the Rust crates and native hosts together when upgrading. This version uses host ABI 9.
+
+## Optional downloads
+
+Extract [Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) or [DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) into the same parent directory as the SDK. Merge the `WitchUI/` folders so the add-ons live at `WitchUI/apps/` and `WitchUI/tools/`. All three packages are source archives. To check an archive before extraction, compare its SHA-256 against [SHA256SUMS](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/SHA256SUMS).
+
+The project license has not been specified. See [dependency declarations](docs/dependencies.tsv) for third-party metadata.

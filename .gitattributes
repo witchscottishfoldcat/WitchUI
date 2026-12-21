@@ -1,0 +1,3 @@
+# Keep source archives byte-for-byte consistent across checkout platforms.
+* text=auto eol=lf
+*.png binary

@@ -1,20 +1,25 @@
-# 独立应用模板
+# Standalone project templates
 
-在包含开发工具包的 WitchUI 根目录执行一条创建命令。Python 需要 3.11 或更高版本，Windows 可以用 `py -3` 代替 `python3`。
+[Download DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) · [SDK](../SDK.md) · [简体中文](README.zh-CN.md)
 
-| 模板 | 使用场景 | 创建命令 |
-|---|---|---|
-| [hello](hello/src/main.rs) | 无可选功能的原生色卡，点击或空格切换 | `python3 tools/create_app.py hello ../Palette` |
-| [notebook](notebook/src/main.rs) | 声明式文字输入、消息、按钮、辅助功能，演示记录只存于内存 | `python3 tools/create_app.py notebook ../Notes` |
-| [orbit](orbit/src/main.rs) | 点击或空格反向，弹簧结束后停止刷新 | `python3 tools/create_app.py orbit ../Orbit` |
+Run the generator from `WitchUI/` after installing the SDK and DevTools. Use Python 3.11 or later. On Windows, replace `python3` with `py -3` if needed.
 
-创建工具不会覆盖已存在的目录。它复制独立 Cargo 项目、锁文件和测试，并换算到本地 SDK 的路径。无需安装 WitchUI 命令行程序。以随手记为例，创建后可在当前目录运行以下命令。
+| Template | What you get | Create a project |
+| --- | --- | --- |
+| [hello](hello/src/main.rs) | A color swatch controlled by clicks and Space, using only the default SDK | `python3 tools/create_app.py hello ../Palette` |
+| [notebook](notebook/src/main.rs) | Declarative text input, a button, state changes and accessibility. The last note lives in memory. | `python3 tools/create_app.py notebook ../Notes` |
+| [orbit](orbit/src/main.rs) | A reversible spring animation that stops requesting frames once settled | `python3 tools/create_app.py orbit ../Orbit` |
+
+The generator creates a standalone Rust workspace with a lockfile and tests. It computes a local SDK path and refuses to overwrite an existing directory. You can also pass `--sdk /path/to/WitchUI` to select a different SDK installation.
+
+## Test and run Notebook
 
 ```sh
+python3 tools/create_app.py notebook ../Notes
 cargo test --release --locked --manifest-path ../Notes/Cargo.toml
 cargo run --release --locked --manifest-path ../Notes/Cargo.toml
 ```
 
-复制到另一台机器时同时携带 SDK，并检查 Cargo.toml 的 path。每个模板都带独立的 workspace，放在另一 Cargo 工作区下也不会自动加入父工作区。如果更改自己的包名，先运行 `cargo check` 更新锁文件，再使用 --locked。
+If you move the project, check the path in its Cargo.toml. After renaming a package, run `cargo check` once to refresh its lockfile before using `--locked`.
 
-`python3 tools/check_templates.py` 会在系统临时目录测试全部三个项目。指定 `--out` 可以保留生成的项目。交叉构建传入 `--target` 只做构建与链接，测试要在目标系统运行。
+Use `python3 tools/check_templates.py` to create and test all three projects in a temporary directory. Pass `--out` to keep them. Passing a cross-compilation target with `--target` only builds and links them.

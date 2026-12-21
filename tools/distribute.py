@@ -65,7 +65,13 @@ def files() -> dict[str, list[str]]:
     dev |= scoped_files("templates", manifests)
     dev |= scoped_files("tests", {".rs"}) | scoped_files("core/tests", {".rs"})
     dev |= scoped_files("docs", {".csv", ".md"})
-    dev |= {".github/workflows/native.yml", "README.md", ".gitignore"}
+    dev |= {
+        ".github/workflows/native.yml",
+        "README.md",
+        "README.zh-CN.md",
+        ".gitignore",
+        ".gitattributes",
+    }
     if sdk & apps or sdk & dev or apps & dev:
         raise ValueError("source archives must not overwrite one another")
     for name in sdk | apps | dev:

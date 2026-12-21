@@ -1,17 +1,28 @@
-# WitchUI 演示应用
+# WitchUI Apps
 
-本目录是独立的 Cargo 工程。它使用上级目录的 WitchUI SDK，无需开发工具包。解压 SDK 和 Apps 到同一父目录，进入 `WitchUI/apps` 后执行下列命令。
+[Download Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) · [Required SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-SDK-0.9.0.zip) · [简体中文](README.zh-CN.md)
 
-| 应用 | 命令 |
-|---|---|
-| 空白窗口 | `cargo run --release --locked --bin empty` |
-| 计数器 | `cargo run --release --locked --bin counter` |
-| 虚拟队列 | `cargo run --release --locked --bin queue` |
-| 万行工作台 | `cargo run --release --locked --features desk --bin desk` |
-| 矢量画布 | `cargo run --release --locked --features vector --bin canvas` |
-| 图层实验室 | `cargo run --release --locked --features studio --bin studio` |
-| 模拟播放器 | `cargo run --release --locked --features radio --bin player -- --play` |
+Seven native Rust applications share the [SDK](../SDK.md). This archive includes their source, demo assets and an independent Cargo lockfile. DevTools is optional.
 
-工作台可以追加 `-- --classic` 使用原界面。演示数据只存于进程内。播放器使用模拟时间，不输出声音。执行 `cargo test --release --locked --all-features --all-targets` 可在本工程运行演示测试。直接运行 Cargo 时默认构建目录是 apps/target。
+Extract **SDK + Apps** into the same parent directory, then enter `WitchUI/apps/`. The SDK manifest should be one level up, at `../Cargo.toml`. Run any command below.
 
-旧版的 `cargo run --example NAME` 改为在本目录使用 `cargo run --bin NAME`，保留相应特性。两个组合开关 desk 和 radio 分别对应原工作台与播放器的发布配置。单独启用 view、vector、motion、accessibility、telemetry 和 studio 的方式也仍可用。
+| App | Command | Try this |
+| --- | --- | --- |
+| [Empty](empty.rs) | `cargo run --release --locked --bin empty` | Inspect the smallest window and its idle behavior. |
+| [Counter](counter.rs) | `cargo run --release --locked --bin counter` | Click or press Space to count. |
+| [Queue](queue.rs) | `cargo run --release --locked --bin queue` | Jump to an item by number and navigate a variable-height list. |
+| [Desk](desk/declarative.rs) | `cargo run --release --locked --features desk --bin desk` | Filter 10,000 tasks, sort by column, edit a title and switch to compact rows. |
+| [Canvas](canvas/main.rs) | `cargo run --release --locked --features vector --bin canvas` | Drag nodes, edit Bézier handles, pan, zoom and undo. |
+| [Studio](studio/main.rs) | `cargo run --release --locked --features studio --bin studio` | Combine a bitmap and an SVG, then change blending, masking, blur and shadows. |
+| [Witch Radio](player/main.rs) | `cargo run --release --locked --features radio --bin player -- --play` | Scrub a waveform, drag the dial and interrupt a page transition. |
+
+Desk accepts `-- --classic` for the earlier immediate-mode interface. Press Space to pause Radio, or Tab to switch views. Radio simulates playback and produces no audio. Demo data is held in memory. Several interfaces use Chinese labels.
+
+## Build the whole set
+
+```sh
+cargo build --release --locked --all-features --bins
+cargo test --release --locked --all-features --all-targets
+```
+
+From the repository root, add `--manifest-path apps/Cargo.toml` to the Cargo command. The old root-level `--example` targets now use `--bin` in this workspace. The `desk` and `radio` presets enable their respective graphics, input and accessibility features.

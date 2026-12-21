@@ -1,57 +1,34 @@
-# WitchUI 0.9 · Mac 工作台性能记录
+# WitchUI 0.9 Desk benchmarks
 
-最终候选的 20 次工作台对照启动和一轮 30 分钟混合测试均低于 20 MB。只适用于本机 1×、单窗、1000 × 704 逻辑点的诊断负载。不能推断编辑器、播放器、其他屏幕倍率、不同数据集或 Windows 的内存上限。
+[Raw paced samples](paced.csv) · [Raw burst samples](burst.csv) · [Reproduction steps](../../RELEASE.md) · [简体中文](README.zh-CN.md)
 
-## 两轮 30 分钟混合使用
+These measurements cover the 0.9 candidate before the source packages were split. The test used a single 1000 × 704 Desk window at 1× on an Apple M6 running macOS 27.2.1. Results are specific to this workload, hardware and display scale.
 
-| 版本 | 实际秒数 | 完整循环 | 滚动 | 编辑 | 最高 MB | 结束 MB | 平均进程 CPU |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 初版候选 | 1,800.012 | 278 | 55,658 | 22,240 | 21.23 | 17.25 | 6.61% |
-| 弹窗分区后 | 1,800.005 | 278 | 55,619 | 22,240 | 18.45 | 16.38 | 6.29% |
+## Thirty-minute mixed workload
 
-第一轮是已采用整行缓存的开发版本，第一次记录超标在 250.635 秒。第二轮进一步把弹窗从整窗位图改成五个可独立更新的区域。两轮分别于本机时间 10:24:56 和 10:30:55 左右启动，各自保持同一进程，未重置高水位。两轮时间有重叠，不把长测的 CPU 差异解读成严格独立的 A/B 结果。开发期间有低优先级编译，并对首轮进程做过内存采样。最终单独的性能对照在两轮结束后运行。
+| Build | Seconds | Cycles | Scrolls | Edits | Peak MB | End MB | Mean process CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [First candidate](first-mixed.csv) | 1,800.012 | 278 | 55,658 | 22,240 | 21.23 | 17.25 | 6.61% |
+| [Partitioned modal rendering](final-mixed.csv) | 1,800.005 | 278 | 55,619 | 22,240 | 18.45 | 16.38 | 6.29% |
 
-每个完整循环包含 120 次普通滚动、80 次突发滚动、筛选、中文预编辑、80 次插入或删除、保存、勾选、搜索、排序、切换布局和页面、打开并取消编辑。起始 10,000 项，保存的任务留在窗口内。计时以单调时钟为准，包含尾部未完成循环的事件。最终进程共提交 106,091 帧，完成 278 次保存，记录 361 个采样点，最长采样间隔 5.035 秒。最终版本超过 16.67 ms 的滚动与编辑回调分别为 0 和 0 次。
+The first build exceeded the 20 MB target. The second split the full-window modal bitmap into five separately updated regions. The runs overlapped in time, so their CPU measurements are descriptive. The independent 0.8 and 0.9 comparison below ran after both sessions ended.
 
-内存以进程 ri_phys_footprint 和 ri_lifetime_max_phys_footprint 记录，使用十进制 MB，覆盖每 5 秒采样之间的峰值。与 RSS、GPU 总量及整个系统的开销口径不同。平均 CPU 为进程 CPU 时间除以实际经过时间，以单核 100% 为基准。
+Each cycle included scrolling, filtering, Chinese preedit, typing and deletion, saving, toggling a checkbox, searching, sorting, density and page changes, and opening and cancelling a dialog. The session began with 10,000 items and retained new tasks until exit.
 
-## 独立对照
+## 0.8 and 0.9 comparison
 
-Apple M6，macOS 27.2.1，Release。0.8 使用归档源码独立构建，0.9 使用本次源码。脚本校验两个版本的原生操作脚本完全相同。两种节奏分别各跑 10 对新进程，奇偶轮次交换顺序，不在计时中截图。每个样本先计算各阶段进程 CPU 时间和回调分位数，再取 10 轮中位数；最高值与超额轮次另列。日常节奏每轮滚动 180 次，每次 64 点，目标每秒 60 次，随后输入与退格 90 次，目标每秒 30 次。突发每轮同步滚动 200 次，每次 208 点，并连续编辑 120 次。只有同一节奏的对应指标可以互比。
+Each workload used ten fresh processes per version in alternating order. Values below are medians across runs except for the highest peak. Paced runs used 180 scrolls of 64 points and 90 edits, targeting 60 scrolls and 30 edits per second. Burst runs used 200 synchronous scrolls of 208 points and 120 consecutive edits.
 
-### 突发操作
+| Metric | Paced 0.8 | Paced 0.9 | Burst 0.8 | Burst 0.9 |
+| --- | ---: | ---: | ---: | ---: |
+| Idle MB | 12.09 | 12.08 | 12.08 | 12.08 |
+| Median peak MB | 15.00 | 13.06 | 16.21 | 15.10 |
+| Highest peak MB | 15.06 | 13.14 | 16.30 | 15.19 |
+| Scroll CPU ms | 409.53 | 318.88 | 132.41 | 111.37 |
+| Edit CPU ms | 43.36 | 42.34 | 1.59 | 1.32 |
+| Scroll P95 ms | 2.4738 | 2.0142 | 1.1976 | 0.9419 |
+| Edit P95 ms | 0.3490 | 0.3339 | 0.0150 | 0.0125 |
+| Scroll P99 ms | 3.5692 | 3.2968 | 3.6765 | 3.3663 |
+| Edit P99 ms | 0.3873 | 0.3789 | 0.0190 | 0.0176 |
 
-| 指标 | 0.8 | 0.9 | 变化 |
-|---|---:|---:|---:|
-| 空闲 MB | 12.08 | 12.08 | -0.01 |
-| 进程峰值中位数 MB | 16.21 | 15.10 | -1.11 |
-| 滚动 CPU ms | 132.41 | 111.37 | -15.9% |
-| 输入 CPU ms | 1.59 | 1.32 | -16.9% |
-| 滚动 P95 ms | 1.1976 | 0.9419 | -21.4% |
-| 输入 P95 ms | 0.0150 | 0.0125 | -16.2% |
-| 滚动 P99 ms | 3.6765 | 3.3663 | -8.4% |
-| 输入 P99 ms | 0.0190 | 0.0176 | -7.0% |
-| 最高峰值 MB | 16.30 | 15.19 | -1.11 |
-| ≥20 MB 的轮次 | 0 | 0 | — |
-
-### 日常节奏
-
-| 指标 | 0.8 | 0.9 | 变化 |
-|---|---:|---:|---:|
-| 空闲 MB | 12.09 | 12.08 | -0.02 |
-| 进程峰值中位数 MB | 15.00 | 13.06 | -1.94 |
-| 滚动 CPU ms | 409.53 | 318.88 | -22.1% |
-| 输入 CPU ms | 43.36 | 42.34 | -2.4% |
-| 滚动 P95 ms | 2.4738 | 2.0142 | -18.6% |
-| 输入 P95 ms | 0.3490 | 0.3339 | -4.3% |
-| 滚动 P99 ms | 3.5692 | 3.2968 | -7.6% |
-| 输入 P99 ms | 0.3873 | 0.3789 | -2.2% |
-| 最高峰值 MB | 15.06 | 13.14 | -1.92 |
-| ≥20 MB 的轮次 | 0 | 0 | — |
-
-
-输入、滚动延迟从原生事件回调开始，计至同步绘制提交返回。未测系统排队、输入法选词、GPU 合成和屏幕扫描，不以这些数据代替端到端输入延迟、丢帧率或总能耗。调度与其他进程会影响结果。对照中日常输入 CPU 时间变化 -2.4%，突发滚动 CPU 时间变化 -15.9%。
-
-## 原始采样
-
-[首次长测](first-mixed.csv) · [分区后长测](final-mixed.csv) · [日常节奏](paced.csv) · [突发操作](burst.csv) · [重跑命令](../../../README.md)
+Memory uses macOS process physical footprint and its lifetime high-water mark in decimal MB. CPU time covers each action phase for the process, with 100% representing one core. Latencies cover the native callback through synchronous drawing submission. They exclude queueing, input method candidate selection, GPU composition and display scanout. These results do not establish an end-to-end latency or memory guarantee for other applications, Windows or other display scales.

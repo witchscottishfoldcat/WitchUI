@@ -6,6 +6,8 @@ name = "witchui-tools"
 version = "0.9.0"
 edition = "2024"
 publish = false
+description = "Native window smoke test for the WitchUI SDK."
+repository = "https://github.com/witchscottishfoldcat/WitchUI"
 
 [dependencies]
 witchui = { path = "..", version = "=0.9.0", default-features = false, features = ["view", "vector", "motion", "accessibility"] }

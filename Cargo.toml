@@ -7,8 +7,11 @@ name = "witchui"
 version = "0.9.0"
 edition = "2024"
 publish = false
+description = "Native desktop UI for Rust with declarative views, direct drawing and on-demand animation on macOS and Windows."
+repository = "https://github.com/witchscottishfoldcat/WitchUI"
+readme = "SDK.md"
 autoexamples = false
-include = ["/Cargo.toml", "/build.rs", "/src/**", "/native/**"]
+include = ["/SDK.md", "/Cargo.toml", "/build.rs", "/src/**", "/native/**"]
 
 [features]
 default = []

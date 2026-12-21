@@ -6,6 +6,8 @@ name = "witchui-apps"
 version = "0.9.0"
 edition = "2024"
 publish = false
+description = "Seven desktop applications demonstrating WitchUI layout, graphics, accessibility and motion."
+repository = "https://github.com/witchscottishfoldcat/WitchUI"
 autobins = false
 
 [dependencies]

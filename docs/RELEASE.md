@@ -1,10 +1,12 @@
-# 试用候选的本地检查
+# Building and validating a WitchUI preview
 
-`release.toml` 记录 SDK 版本、宿主 ABI 和渠道。框架主库与核心库应使用同一版本，原生桥接的 ABI 独立递增。模板自身是独立示例应用，版本与 SDK 无关；模板清单中的 SDK 约束应与发行版本一致。
+[Downloads](https://github.com/witchscottishfoldcat/WitchUI/releases/tag/v0.9.0) · [CI workflow](../.github/workflows/native.yml) · [简体中文](RELEASE.zh-CN.md)
 
-### 开发与 CI
+The repository has three independent Cargo workspaces. The root SDK contains `witchui` and `witchui-core`. The workspaces in `apps/` and `tools/` depend on the SDK. Neither add-on is a dependency of the other.
 
-在完整仓库根目录使用 Rust stable、Python 3.11 以上和平台编译工具。
+## Local checks
+
+Run these from a full checkout using stable Rust, Python 3.11 or later and your platform's native compiler. The window smoke test requires a desktop session.
 
 ```sh
 python3 tools/verify_release.py
@@ -19,22 +21,34 @@ cargo doc --locked --workspace --all-features --no-deps
 python3 tools/check_workspaces.py
 python3 tools/distribute.py
 python3 tools/check_packages.py
-cargo run --manifest-path tools/Cargo.toml --locked --release --bin native-smoke
+cargo run --manifest-path tools/Cargo.toml --release --locked --bin native-smoke
 ```
 
-[原生 CI](../.github/workflows/native.yml) 在 push、pull request 和手工触发时分别使用 macOS 与 Windows 托管运行器。任务使用只读仓库权限，不发布 crate、二进制或 Git 标签。编译测试与实际运行测试分开。native-smoke 在主线程创建真正窗口、测量文字、完成首帧、请求关闭，并检查是否收到关闭事件。它需要可用的图形会话，无法打开窗口或超时都会失败。
+The archive checks extract the SDK into a fresh directory, inspect Cargo metadata, build it with default and full features and build three external consumers. Two further installations verify Apps without DevTools and DevTools without Apps. The smoke application creates a native window, measures text, draws a frame, requests closure and checks that the close event arrives.
 
-CI 在没有演示或工具源码的目录先构建 SDK，再用它编译并测试仓库外的三个项目。随后分别验证 SDK 与 Apps、SDK 与 DevTools 两种安装方式。SDK 单独保存为下载工件，附加包和校验文件在另一个工件中。保留的工件包含 Cargo.lock、版本清单、依赖声明与 API 文档。Windows 交叉链接可提前发现编译问题，不能代替 Windows 任务成功的记录。实体输入法、读屏器、不同倍率屏幕拖动和长期性能仍需单独验收。
+## CI and release assets
 
-### 依赖与许可证
+GitHub Actions runs on macOS and Windows for pushes, pull requests and manual dispatches. CI uses read-only repository permissions and saves SDK, add-on and review artifacts. Maintainers publish GitHub Releases separately.
 
-- [dependencies.tsv](dependencies.tsv) 用锁文件对应的 Cargo 元数据生成，覆盖可选特性、两端目标和构建依赖。每行记录名称、版本、上游许可声明和来源。默认特性的常规依赖与构建依赖另行核对。
-- 修改依赖后，先复核 Cargo.lock，再运行 `python3 tools/verify_release.py --refresh` 并检查清单差异。常规检查不会自行更新清单，发现依赖版本、声明、宿主 ABI、模板或应用版本漂移会失败。
-- 当前两个本地包均为 publish=false，项目自身尚无顶层许可证。未代选项目许可。第三方许可证声明也不能替代项目的授权或完整分发审计。编辑器、图标、字体、外部资源及包内通知需要在各自应用中检查。
-- `python3 tools/verify_release.py --publication` 只做发布前检查，当前会拒绝进入发布状态，不会上传或更改仓库。默认 CI 用试用候选规则验证，不会把这项待决事项标成发布通过。
+1. Confirm that `release.toml`, both SDK manifests, workspace versions, template constraints, native ABI and download links agree.
+2. Run the checks above, then verify the two CI jobs on the exact commit being tagged.
+3. From a clean checkout of that commit, run `python3 tools/distribute.py`. The three ZIP files in `dist/` have disjoint contents under a common `WitchUI/` directory. Check each file against `dist/SHA256SUMS`.
+4. Attach the three files and checksum manifest to the matching release. Verify the published downloads before announcing the release.
 
-### 性能与异常
+## License inventory
 
-同一台机器使用相同的 1× 显示倍率和 1000 × 704 逻辑点窗口。每轮对照交替启动两个进程，正常节奏与突发操作分别看 CPU、P95、P99、最差峰值及中位数。输入时间从原生回调开始，到同步绘制提交返回为止。排队时间、显示合成、GPU 耗时和物理键盘到屏幕的延迟不在此数值内。
+[dependencies.tsv](dependencies.tsv) records locked third-party versions, declared licenses and sources across optional features, platforms and build dependencies. Review Cargo.lock before running `python3 tools/verify_release.py --refresh`, then review the inventory diff. The ordinary check never rewrites the inventory.
 
-30 分钟混合压力测试使用一个独立诊断进程，持续打开同一窗口，轮流执行 120 次普通滚动、80 次突发滚动、优先级筛选、中文预编辑、80 次交替输入和退格、保存、勾选、搜索、排序、切换密度和侧栏、打开并取消编辑。脚本不重启或清空模型。报告会拒绝不完整的进程日志、时间缺口、计数器回退和停绘的完整采样间隔。20 MB 指十进制进程物理占用，不等于 RSS 或所有系统图形资源之和。观察到超标就应披露，独立列出后续优化的结果。
+Both local SDK crates have `publish = false` and no project license has been selected. GitHub source downloads do not publish packages to crates.io. The optional `--publication` check reports outstanding crate publishing requirements and does not upload anything.
+
+## Performance checks
+
+Use a 1× macOS display with the 1000 × 704 Desk window. Run screenshot capture separately. The comparison script builds and executes both source directories, so use a trusted checkout.
+
+```sh
+python3 tools/compare_desk.py ../ab-output --baseline ../WitchUI-0.8 --runs 10
+tools/soak-probe.sh > ../mixed.log
+python3 tools/soak_report.py ../mixed.log --csv ../mixed.csv --require-budget
+```
+
+The default soak runs for 1,800 seconds. The reporting tool rejects premature termination, invalid sampling intervals, counter resets and missing actions. The optional budget check requires the process lifetime peak to stay below 20 decimal MB. For historical data and measurement limits, see the [0.9 benchmarks](benchmarks/0.9/README.md).

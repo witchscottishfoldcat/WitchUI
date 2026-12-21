@@ -6,11 +6,33 @@ import os
 import subprocess
 import sys
 import tempfile
+from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 
 from check_templates import check
-from distribute import ROOT, VERSION, files
+from distribute import LAYERS, ROOT, VERSION, files
+
+
+def verify_assets(directory: Path):
+    # Make distribution failures visible before publishing a release or a broken link.
+    names = [f"WitchUI-{layer}-{VERSION}.zip" for layer in LAYERS]
+    expected = [
+        f"{sha256((directory / name).read_bytes()).hexdigest()}  {name}"
+        for name in names
+    ]
+    if (directory / "SHA256SUMS").read_text(encoding="ascii").splitlines() != expected:
+        raise ValueError("SHA256SUMS does not match the three source packages")
+    for path in (
+        ROOT / "README.md",
+        ROOT / "README.zh-CN.md",
+        ROOT / "SDK.md",
+        ROOT / f"docs/releases/v{VERSION}.md",
+    ):
+        guide = path.read_text(encoding="utf-8")
+        for name in [*names, "SHA256SUMS"]:
+            if f"/releases/download/v{VERSION}/{name})" not in guide:
+                raise ValueError(f"missing release link for {name} in {path}")
 
 
 def unpack(directory: Path, dest: Path, name: str) -> Path:
@@ -26,6 +48,7 @@ def unpack(directory: Path, dest: Path, name: str) -> Path:
 
 
 def check_projects(directory: Path, stage: Path, target: str | None):
+    verify_assets(directory)
     sdk = unpack(directory, stage / "独立 SDK", "SDK")
     disallowed = {
         "apps",

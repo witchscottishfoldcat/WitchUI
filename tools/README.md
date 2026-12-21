@@ -1,19 +1,36 @@
-# WitchUI 开发工具
+# WitchUI DevTools
 
-所有命令均从完整仓库根目录执行。工具与 SDK 分别锁定依赖。可单独把 DevTools 附加包与 SDK 解压到同一父目录，运行模板生成、SDK 测试和原生窗口检查。对照、演示压测和应用打包还需要 Apps 附加包。
+[Download DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) · [Required SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-SDK-0.9.0.zip) · [简体中文](README.zh-CN.md)
 
-| 用途 | 命令 |
-|---|---|
-| 创建应用 | `python3 tools/create_app.py notebook ../Notes` |
-| 指定另一份 SDK | `python3 tools/create_app.py hello ../Colors --sdk /path/to/WitchUI` |
-| 测试模板 | `python3 tools/check_templates.py` |
-| 验证原生窗口 | `cargo run --manifest-path tools/Cargo.toml --release --locked --bin native-smoke` |
-| 验证三个工程的依赖方向 | `python3 tools/check_consumers.py` |
-| 打包及隔离验证 | `python3 tools/distribute.py` 后运行 `python3 tools/check_packages.py` |
-| macOS 工作台性能 | `tools/desk-probe.sh` 和 `tools/paced-probe.sh` |
-| macOS 首帧、功能与动画检查 | `tools/platform-probe.sh`、`tools/canvas-probe.sh`、`tools/studio-probe.sh`、`tools/motion-probe.sh` |
-| Windows 画布诊断 | 在 Windows PowerShell 中执行 `.\tools\windows-canvas-probe.ps1` |
+DevTools includes a project generator, three templates, integration tests, the native smoke application, packaging scripts, performance probes and CI configuration. Extract it next to the SDK so that you have both `WitchUI/Cargo.toml` and `WitchUI/tools/Cargo.toml`. Run the commands below from `WitchUI/`.
 
-原生测试驱动位于 `tools/harness`，由对应脚本仅在诊断构建时显式传入绝对路径。常规 SDK 构建不查找该目录，开启 telemetry 时也不会安装自动输入计时器。不要将 `WITCHUI_HARNESS` 设为全局环境变量。它会编译指定目录的原生代码，只应指向可信的本地驱动。
+## SDK + DevTools
 
-参考 [CI 和验收](../docs/RELEASE.md)。Mac 应用打包与交叉编译脚本沿用仓库的 target 输出目录，也可以指定 CARGO_TARGET_DIR。
+| Task | Command |
+| --- | --- |
+| Create a project | `python3 tools/create_app.py notebook ../Notes` |
+| Choose another SDK | `python3 tools/create_app.py hello ../Colors --sdk /path/to/WitchUI` |
+| Test the templates in independent workspaces | `python3 tools/check_templates.py` |
+| Run SDK tests | `cargo test --workspace --release --locked --all-features --all-targets` |
+| Open, render and close a native window | `cargo run --release --locked --manifest-path tools/Cargo.toml --bin native-smoke` |
+
+The scripts require Python 3.11 or later. Windows users can use `py -3` in place of `python3`. The smoke application requires an interactive desktop.
+
+## With the Apps add-on or a full checkout
+
+Install [Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) to run demo-specific checks or package all three archives.
+
+| Task | Command |
+| --- | --- |
+| Check dependency direction | `python3 tools/check_consumers.py` |
+| Build and test the two independent workspaces | `python3 tools/check_workspaces.py` |
+| Create and validate archives | `python3 tools/distribute.py` followed by `python3 tools/check_packages.py` |
+| Measure macOS burst and paced input | `tools/desk-probe.sh` and `tools/paced-probe.sh` |
+| Check macOS accessibility, canvas, layers and motion | `tools/platform-probe.sh`, `tools/canvas-probe.sh`, `tools/studio-probe.sh`, `tools/motion-probe.sh` |
+| Package macOS demos with local signatures | `tools/package-mac.sh` |
+| Run the Windows canvas probe in PowerShell | `.\tools\windows-canvas-probe.ps1` |
+| Cross-link the demos from macOS using Zig | `tools/cross.sh --all-features` |
+
+The native drivers live in `tools/harness/`. Only diagnostic builds set `WITCHUI_HARNESS`. This variable points to native code that the compiler will execute as part of the resulting application. Set it only for a trusted build and keep it out of your global environment.
+
+See [release checks](../docs/RELEASE.md) and [benchmark methods](../docs/benchmarks/0.9/README.md).
