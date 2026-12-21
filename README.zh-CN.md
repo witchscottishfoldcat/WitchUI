@@ -5,15 +5,21 @@
 WitchUI 是面向 macOS 和 Windows 的事件驱动桌面框架。基础窗口不加载 WebView。可选模块提供声明式布局、虚拟列表、动画、辅助功能与绘图。0.9 是试用候选，应用与原生宿主需要同步构建。
 
 
+## 安装 0.9.1
+
+当前为发布准备分支，请先使用本地源码。下方下载地址将在 [GitHub Release](https://github.com/witchscottishfoldcat/WitchUI/releases) 发布后生效。待 crates.io 上架后，可在项目中执行 `cargo add witchui@0.9.1 --features view`。只使用基础绘图时可省去 `--features view`。SDK 最低支持 Rust 1.89，原生宿主 ABI 保持为 9。
+
+项目采用 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE) 双许可证，使用者任选其一。另见[第三方声明](THIRD_PARTY_NOTICES.md)和[贡献说明](CONTRIBUTING.md)。
+
 ## 选择安装内容
 
 | 包 | 内容 | 依赖 |
 |---|---|---|
-| [WitchUI-SDK-0.9.0.zip](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-SDK-0.9.0.zip) | Rust 接口、核心库、双平台原生后端、锁文件、构建脚本和依赖声明 | 可单独使用 |
-| [WitchUI-Apps-0.9.0.zip](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) | 七个演示应用及演示素材 | SDK |
-| [WitchUI-DevTools-0.9.0.zip](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) | 模板、测试、性能驱动、打包工具、开发文档和 CI | SDK，应用专项检查还需 Apps |
+| [WitchUI-SDK-0.9.1.zip](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-SDK-0.9.1.zip) | Rust 接口、核心库、双平台原生后端、锁文件、构建脚本和依赖声明 | 可单独使用 |
+| [WitchUI-Apps-0.9.1.zip](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-Apps-0.9.1.zip) | 七个演示应用及演示素材 | SDK |
+| [WitchUI-DevTools-0.9.1.zip](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-DevTools-0.9.1.zip) | 模板、测试、性能驱动、打包工具、开发文档和 CI | SDK，应用专项检查还需 Apps |
 
-[所有发行版本](https://github.com/witchscottishfoldcat/WitchUI/releases) · [SHA-256 校验文件](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/SHA256SUMS)
+[所有发行版本](https://github.com/witchscottishfoldcat/WitchUI/releases) · [SHA-256 校验文件](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/SHA256SUMS)
 
 三个包均为源码包。仅开发应用时，下载 SDK 并解压即可。所有包都以 WitchUI 为顶层目录，安装附加包时合并目录。SDK 仍可通过原来的 `path = "../WitchUI"` 依赖。框架不要求 Python、Zig、演示应用或诊断工具。需要本地平台编译工具和对应的 Cargo 依赖。
 

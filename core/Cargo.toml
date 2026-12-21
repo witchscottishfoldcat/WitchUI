@@ -1,11 +1,20 @@
 [package]
 name = "witchui-core"
-version = "0.9.0"
+version = "0.9.1"
 edition = "2024"
-publish = false
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = ["crates-io"]
+documentation = "https://docs.rs/witchui-core"
+keywords = ["gui", "desktop", "ui", "macos", "windows"]
+categories = ["gui"]
 description = "Platform-independent events, drawing primitives and frame contracts for WitchUI."
 repository = "https://github.com/witchscottishfoldcat/WitchUI"
-include = ["/Cargo.toml", "/src/**"]
+readme = "README.md"
+include = ["/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/THIRD_PARTY_NOTICES.md", "/Cargo.toml", "/src/**"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 default = []

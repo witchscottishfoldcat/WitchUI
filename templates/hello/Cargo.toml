@@ -7,4 +7,4 @@ publish = false
 [workspace]
 
 [dependencies]
-witchui = { path = "../..", version = "=0.9.0", default-features = false }
+witchui = { path = "../..", version = "=0.9.1", default-features = false }

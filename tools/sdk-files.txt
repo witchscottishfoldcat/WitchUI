@@ -1,3 +1,10 @@
+LICENSE-MIT
+LICENSE-APACHE
+THIRD_PARTY_NOTICES.md
+core/LICENSE-MIT
+core/LICENSE-APACHE
+core/THIRD_PARTY_NOTICES.md
+core/README.md
 Cargo.toml
 Cargo.lock
 build.rs

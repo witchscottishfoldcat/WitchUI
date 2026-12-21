@@ -31,6 +31,13 @@ def files() -> dict[str, list[str]]:
     sdk = set((ROOT / "tools/sdk-files.txt").read_text(encoding="utf-8").splitlines())
     allowed = {
         "Cargo.toml",
+        "LICENSE-MIT",
+        "LICENSE-APACHE",
+        "THIRD_PARTY_NOTICES.md",
+        "core/LICENSE-MIT",
+        "core/LICENSE-APACHE",
+        "core/THIRD_PARTY_NOTICES.md",
+        "core/README.md",
         "Cargo.lock",
         "core/Cargo.toml",
         "SDK.md",
@@ -44,7 +51,15 @@ def files() -> dict[str, list[str]]:
         raise SystemExit(
             f"Review SDK file list before packaging: {sorted(sdk ^ allowed)}"
         )
-    manifests = {"Cargo.lock", "Cargo.toml", ".rs", ".md", ".gitignore"}
+    manifests = {
+        "LICENSE-MIT",
+        "LICENSE-APACHE",
+        "Cargo.lock",
+        "Cargo.toml",
+        ".rs",
+        ".md",
+        ".gitignore",
+    }
     apps = scoped_files("apps", manifests | {".svg", ".png"})
     dev = scoped_files(
         "tools",
@@ -69,6 +84,7 @@ def files() -> dict[str, list[str]]:
         ".github/workflows/native.yml",
         "README.md",
         "README.zh-CN.md",
+        "CONTRIBUTING.md",
         ".gitignore",
         ".gitattributes",
     }

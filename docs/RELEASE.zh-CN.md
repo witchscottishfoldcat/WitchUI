@@ -7,7 +7,9 @@
 在完整仓库根目录使用 Rust stable、Python 3.11 以上和平台编译工具。
 
 ```sh
-python3 tools/verify_release.py
+python3 tools/verify_release.py --publication
+cargo publish --workspace --locked --dry-run
+python3 tools/check_crates.py
 python3 tools/check_consumers.py
 cargo fmt --all --check
 cargo clippy --locked --release --workspace --all-targets --all-features -- -D warnings
@@ -30,8 +32,8 @@ CI 在没有演示或工具源码的目录先构建 SDK，再用它编译并测�
 
 - [dependencies.tsv](dependencies.tsv) 用锁文件对应的 Cargo 元数据生成，覆盖可选特性、两端目标和构建依赖。每行记录名称、版本、上游许可声明和来源。默认特性的常规依赖与构建依赖另行核对。
 - 修改依赖后，先复核 Cargo.lock，再运行 `python3 tools/verify_release.py --refresh` 并检查清单差异。常规检查不会自行更新清单，发现依赖版本、声明、宿主 ABI、模板或应用版本漂移会失败。
-- 当前两个本地包均为 publish=false，项目自身尚无顶层许可证。未代选项目许可。第三方许可证声明也不能替代项目的授权或完整分发审计。编辑器、图标、字体、外部资源及包内通知需要在各自应用中检查。
-- `python3 tools/verify_release.py --publication` 只做发布前检查，当前会拒绝进入发布状态，不会上传或更改仓库。默认 CI 用试用候选规则验证，不会把这项待决事项标成发布通过。
+- 只有 witchui 和 witchui-core 面向 crates.io，采用 MIT OR Apache-2.0。两份许可原文和第三方说明随库交付。Apps、DevTools 和模板继续禁用发布。
+- CI 使用 Rust 1.89 验证最低版本，并用最新稳定版进行工作区发布预演。独立项目用本地补丁加载两份打包文件。所有步骤均不上传到 crates.io。正式发布需单独授权，先发布核心库，再发布主库。详见[发布清单](RELEASE.md#registry-checklist)。
 
 ### 性能与异常
 

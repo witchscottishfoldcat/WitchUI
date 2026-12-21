@@ -39,7 +39,7 @@ impl Heights {
         let mut j = i + 1;
         while j < self.tree.len() {
             self.tree[j] += delta;
-            j += j.isolate_lowest_one()
+            j += j & j.wrapping_neg()
         }
     }
     #[inline]

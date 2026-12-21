@@ -1,6 +1,8 @@
 # WitchUI DevTools
 
-[Download DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) · [Required SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-SDK-0.9.0.zip) · [简体中文](README.zh-CN.md)
+**0.9.1 preparation.** Use this checkout until the [release](https://github.com/witchscottishfoldcat/WitchUI/releases) is available. The versioned download links below are for release day.
+
+[Download DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-DevTools-0.9.1.zip) · [Required SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-SDK-0.9.1.zip) · [简体中文](README.zh-CN.md)
 
 DevTools includes a project generator, three templates, integration tests, the native smoke application, packaging scripts, performance probes and CI configuration. Extract it next to the SDK so that you have both `WitchUI/Cargo.toml` and `WitchUI/tools/Cargo.toml`. Run the commands below from `WitchUI/`.
 
@@ -18,7 +20,7 @@ The scripts require Python 3.11 or later. Windows users can use `py -3` in place
 
 ## With the Apps add-on or a full checkout
 
-Install [Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) to run demo-specific checks or package all three archives.
+Install [Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-Apps-0.9.1.zip) to run demo-specific checks or package all three archives.
 
 | Task | Command |
 | --- | --- |

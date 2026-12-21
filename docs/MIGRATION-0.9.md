@@ -13,11 +13,11 @@
 
 ## 1. Replace the SDK
 
-Keep the old SDK and lockfile until validation is complete. Extract the new SDK into a clean directory. If you need demos or development scripts, merge their matching 0.9.0 archives into the same directory.
+Keep the old SDK and lockfile until validation is complete. Extract the new SDK into a clean directory. If you need demos or development scripts, merge their matching 0.9.1 archives into the same directory.
 
 ```toml
 [dependencies]
-witchui = { path = "../WitchUI", version = "=0.9.0", default-features = false, features = ["view", "accessibility"] }
+witchui = { path = "../WitchUI", version = "=0.9.1", default-features = false, features = ["view", "accessibility"] }
 ```
 
 Select only the features your application uses. From your application directory, run the following commands.
@@ -29,7 +29,7 @@ cargo test --locked
 cargo build --release --locked
 ```
 
-Check that both `witchui` and `witchui-core` resolve to 0.9.0. The internal host ABI changed from 8 to 9. Rebuild any custom Objective-C or C++ host with the matching headers, struct sizes and feature definitions. Cargo handles this for ordinary consumers.
+Check that both `witchui` and `witchui-core` resolve to 0.9.1. The internal host ABI changed from 8 to 9. Rebuild any custom Objective-C or C++ host with the matching headers, struct sizes and feature definitions. Cargo handles this for ordinary consumers.
 
 ## 2. Update development commands
 
@@ -41,7 +41,7 @@ Run these from the full checkout or the merged packages.
 | `cargo run --example player --features vector,motion` | `cargo run --manifest-path apps/Cargo.toml --features radio --bin player` |
 | `cargo run --example native-smoke` | `cargo run --manifest-path tools/Cargo.toml --bin native-smoke` |
 
-The root workspace now covers the SDK and core. Run `python3 tools/check_workspaces.py` for the two other workspaces. Other demo commands are in the [Apps guide](https://github.com/witchscottishfoldcat/WitchUI/blob/v0.9.0/apps/README.md).
+The root workspace now covers the SDK and core. Run `python3 tools/check_workspaces.py` for the two other workspaces. Other demo commands are in the [Apps guide](https://github.com/witchscottishfoldcat/WitchUI/blob/v0.9.1/apps/README.md).
 
 ## 3. Check application behavior
 

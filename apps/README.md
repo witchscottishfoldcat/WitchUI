@@ -1,6 +1,8 @@
 # WitchUI Apps
 
-[Download Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) · [Required SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-SDK-0.9.0.zip) · [简体中文](README.zh-CN.md)
+**0.9.1 preparation.** Use this checkout until the [release](https://github.com/witchscottishfoldcat/WitchUI/releases) is available. The versioned download links below are for release day.
+
+[Download Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-Apps-0.9.1.zip) · [Required SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-SDK-0.9.1.zip) · [简体中文](README.zh-CN.md)
 
 Seven native Rust applications share the [SDK](../SDK.md). This archive includes their source, demo assets and an independent Cargo lockfile. DevTools is optional.
 

@@ -1,21 +1,27 @@
 # WitchUI
 
 [![Native SDK checks](https://github.com/witchscottishfoldcat/WitchUI/actions/workflows/native.yml/badge.svg?branch=main)](https://github.com/witchscottishfoldcat/WitchUI/actions/workflows/native.yml)
-[**0.9.0 preview**](https://github.com/witchscottishfoldcat/WitchUI/releases/tag/v0.9.0) · [SDK guide](SDK.md) · [API](docs/API-0.9.md) · [Migration](docs/MIGRATION-0.9.md) · [简体中文](README.zh-CN.md)
+[**0.9.1 release notes**](docs/releases/v0.9.1.md) · [SDK guide](SDK.md) · [API](docs/API-0.9.md) · [Migration](docs/MIGRATION-0.9.md) · [简体中文](README.zh-CN.md)
 
 WitchUI is an event-driven Rust framework for **macOS and Windows**. Build a desktop app from declarative components, draw a custom canvas, or combine the two. WitchUI uses AppKit and Core Graphics on macOS and Win32, Direct2D and DirectWrite on Windows. It does not embed a browser.
 
-## Download 0.9.0
+## Install WitchUI
+
+**0.9.1 preparation.** Use this checkout until the [release](https://github.com/witchscottishfoldcat/WitchUI/releases) is available. The versioned download links below are for release day.
+
+Once published, add the crate to an existing project with `cargo add witchui@0.9.1 --features view`. For custom drawing alone, omit `--features view`. The headless [core library](core/README.md) can be used separately. Both libraries require Rust 1.89 or newer. The SDK retains host ABI 9.
+
+## Source packages for 0.9.1
 
 **Start with the SDK.** These are source packages for both platforms. The two add-ons are independent of each other.
 
 | Download | What's inside | Required |
 | --- | --- | --- |
-| [**SDK**](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-SDK-0.9.0.zip) | Rust libraries, native hosts, build script, locked dependencies and [setup guide](SDK.md) | Rust and platform build tools |
-| [**Apps**](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) | [Seven runnable demos](apps/README.md), including a task manager, curve editor and animation demo | SDK |
-| [**DevTools**](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) | [Project templates](templates/README.md), tests, profiling tools, CI and packaging scripts | SDK. App-specific checks also need Apps |
+| [**SDK**](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-SDK-0.9.1.zip) | Rust libraries, native hosts, build script, locked dependencies and [setup guide](SDK.md) | Rust and platform build tools |
+| [**Apps**](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-Apps-0.9.1.zip) | [Seven runnable demos](apps/README.md), including a task manager, curve editor and animation demo | SDK |
+| [**DevTools**](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-DevTools-0.9.1.zip) | [Project templates](templates/README.md), tests, profiling tools, CI and packaging scripts | SDK. App-specific checks also need Apps |
 
-[SHA-256 checksums](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/SHA256SUMS) · [All releases](https://github.com/witchscottishfoldcat/WitchUI/releases)
+[SHA-256 checksums](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/SHA256SUMS) · [All releases](https://github.com/witchscottishfoldcat/WitchUI/releases)
 
 Extract the SDK and any add-ons into the same parent directory. Each archive contributes different files to one `WitchUI/` folder. The complete checkout already contains all three components. GitHub's automatic **Source code** links download that entire checkout.
 
@@ -104,4 +110,6 @@ These features are opt-in. The SDK can be used without Python, the demo assets o
 
 This is a preview. Verify IME behavior, screen-reader navigation and mixed-DPI transitions on your target hardware. Please include OS, display scale, enabled features and reproduction steps when [reporting a problem](https://github.com/witchscottishfoldcat/WitchUI/issues).
 
-**Licensing.** The project has no top-level license yet. The [third-party license inventory](docs/dependencies.tsv) describes dependencies only. The Rust packages are distributed here as source archives and have `publish = false`.
+## License
+
+Choose either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). See [third-party notices](THIRD_PARTY_NOTICES.md) and [contribution terms](CONTRIBUTING.md).

@@ -34,7 +34,19 @@ jobs:
           rustup default stable
           rustc -Vv
       - name: Check versions, default dependency boundary and license inventory
-        run: python tools/verify_release.py
+        run: python tools/verify_release.py --publication
+      - name: Test supported Rust minimum
+        run: |
+          rustup toolchain install 1.89.0 --profile minimal --no-self-update
+          cargo +1.89.0 test --locked --workspace --all-features --lib --tests
+      - name: Check registry packages without uploading
+        run: cargo publish --workspace --locked --dry-run
+      - name: Compile README examples from both crate archives
+        run: python tools/check_crates.py
+      - name: Generate docs without native SDK compilation
+        env:
+          DOCS_RS: '1'
+        run: cargo doc --locked --workspace --all-features --no-deps
       - name: Check project boundaries
         run: python tools/check_consumers.py
       - name: Format SDK

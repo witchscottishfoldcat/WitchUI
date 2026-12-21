@@ -25,7 +25,7 @@ for example in queue counter desk empty canvas studio player; do
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>$example</string>
 <key>CFBundleIdentifier</key><string>local.witchui.$example.v9</string>
-<key>CFBundleShortVersionString</key><string>0.9.0</string>
+<key>CFBundleShortVersionString</key><string>0.9.1</string>
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSHighResolutionCapable</key><true/>

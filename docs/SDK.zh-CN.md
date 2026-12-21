@@ -1,12 +1,12 @@
 # WitchUI SDK 0.9
 
-适用于 macOS 和 Windows 的 Rust 原生桌面 UI 源码包。保留整个 WitchUI 文件夹。使用支持 2024 edition 的稳定版 Rust，macOS 需 Xcode 命令行工具，Windows 需 MSVC C++ 桌面工具和 Windows SDK。
+适用于 macOS 和 Windows 的 Rust 原生桌面 UI 源码包。保留整个 WitchUI 文件夹。使用 Rust 1.89 或更新的稳定版本，macOS 需 Xcode 命令行工具，Windows 需 MSVC C++ 桌面工具和 Windows SDK。
 
-在应用的 Cargo.toml 中加入以下依赖，按实际位置修改路径。
+本项目采用 MIT OR Apache-2.0，使用者任选其一。发布到 crates.io 后可以执行 `cargo add witchui@0.9.1`。若使用源码，在应用的 Cargo.toml 中加入以下依赖，按实际位置修改路径。
 
 ```toml
 [dependencies]
-witchui = { path = "../WitchUI", version = "=0.9.0", default-features = false }
+witchui = { path = "../WitchUI", version = "=0.9.1", default-features = false }
 ```
 
 窗口和基础组件可直接使用。需要声明式组件时启用 `view`，动画选 `motion`，辅助功能选 `accessibility`，2D 矢量选 `vector`。图片、SVG 与合成可以分别启用 `image-decode`、`svg`、`effects`。`studio` 是这些图形能力与系统文件选择器的组合开关。演示应用和开发工具由独立包提供。

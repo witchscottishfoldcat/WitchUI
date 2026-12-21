@@ -1,14 +1,20 @@
-# WitchUI SDK 0.9.0
+# WitchUI SDK 0.9.1
 
 The SDK contains the public Rust crate, its core library, macOS and Windows backends, build script and Cargo lockfile. It builds independently of the demo applications, Python tools and CI files.
 
-[Download SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-SDK-0.9.0.zip) · [Release notes](https://github.com/witchscottishfoldcat/WitchUI/releases/tag/v0.9.0) · [API guide](https://github.com/witchscottishfoldcat/WitchUI/blob/v0.9.0/docs/API-0.9.md) · [简体中文](https://github.com/witchscottishfoldcat/WitchUI/blob/v0.9.0/docs/SDK.zh-CN.md)
+[Download SDK](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-SDK-0.9.1.zip) · [Release history](https://github.com/witchscottishfoldcat/WitchUI/releases) · [API guide](https://github.com/witchscottishfoldcat/WitchUI/blob/main/docs/API-0.9.md) · [简体中文](https://github.com/witchscottishfoldcat/WitchUI/blob/main/docs/SDK.zh-CN.md)
 
 ## Install
 
-Use a recent stable Rust toolchain supporting edition 2024. Cargo invokes the native toolchain through the build script. Install Xcode Command Line Tools on macOS or the MSVC C++ desktop tools and Windows SDK on Windows. The first build downloads dependencies unless they are already cached.
+Use Rust 1.89 or newer. Cargo invokes the native toolchain through the build script. Install Xcode Command Line Tools on macOS or the MSVC C++ desktop tools and Windows SDK on Windows. The first build downloads dependencies unless they are already cached.
 
-Extract the archive into a new working directory. The path to the crate is the folder containing both `Cargo.toml` and `core/`. From that folder, check the SDK and generate local API documentation.
+### Registry installation
+
+In a new binary project, use `cargo add witchui@0.9.1` once the crate is published. Skip the archive steps and use the Rust example below. For declarative UI, enable `view`. Other optional features include `motion`, `accessibility`, `vector` and `studio`.
+
+### Source checkout or SDK archive
+
+Use the checkout before the versioned downloads are available. Extract the archive into a new working directory. The path to the crate is the folder containing both `Cargo.toml` and `core/`. From that folder, check the SDK and generate local API documentation.
 
 ```sh
 cargo build --release --locked --lib
@@ -21,7 +27,7 @@ Keep your app next to the extracted folder, for example `work/MyApp/` and `work/
 
 ```toml
 [dependencies]
-witchui = { path = "../WitchUI", version = "=0.9.0", default-features = false }
+witchui = { path = "../WitchUI", version = "=0.9.1", default-features = false }
 ```
 
 The default configuration supports custom drawing with `App`. To enable declarative UI, add `features = ["view"]` to that dependency. Here is a minimal default-feature `src/main.rs`.
@@ -54,6 +60,6 @@ Run `cargo run --release` in your app directory. Your application maintains its 
 
 ## Optional downloads
 
-Extract [Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) or [DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) into the same parent directory as the SDK. Merge the `WitchUI/` folders so the add-ons live at `WitchUI/apps/` and `WitchUI/tools/`. All three packages are source archives. To check an archive before extraction, compare its SHA-256 against [SHA256SUMS](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/SHA256SUMS).
+Extract [Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-Apps-0.9.1.zip) or [DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-DevTools-0.9.1.zip) into the same parent directory as the SDK. Merge the `WitchUI/` folders so the add-ons live at `WitchUI/apps/` and `WitchUI/tools/`. All three packages are source archives. To check an archive before extraction, compare its SHA-256 against [SHA256SUMS](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/SHA256SUMS).
 
-The project license has not been specified. See [dependency declarations](docs/dependencies.tsv) for third-party metadata.
+Licensed under either [MIT](https://opensource.org/license/mit) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option. Both license texts and THIRD_PARTY_NOTICES.md are included. See the [dependency inventory](https://github.com/witchscottishfoldcat/WitchUI/blob/main/docs/dependencies.tsv).

@@ -121,16 +121,33 @@ def main():
     print(
         f"WitchUI {version}, ABI {abi}, {len(data.splitlines()) - 1} locked third-party packages"
     )
-    issues = []
-    for name, pkg in local.items():
-        if not (pkg["license"] or pkg["license_file"]):
-            issues.append(f"{name}: project license unspecified")
-        if pkg["publish"] == []:
-            issues.append(f"{name}: publish=false")
-    for issue in issues:
-        print("Release note:", issue)
-    if args.publication and issues:
-        raise SystemExit("Publication preflight blocked. This check does not publish.")
+    if args.publication:
+        for name, pkg in local.items():
+            check(pkg["license"] == "MIT OR Apache-2.0", f"{name}: wrong license")
+            check(pkg["publish"] == ["crates-io"], f"{name}: wrong registry policy")
+            check(pkg["rust_version"] == "1.89", f"{name}: review MSRV and CI")
+            check(pkg["readme"] and pkg["documentation"], f"{name}: missing docs")
+        for folder in ("core", "apps", "tools"):
+            if folder == "apps" and not (ROOT / folder).exists():
+                continue
+            for filename in ("LICENSE-MIT", "LICENSE-APACHE"):
+                original = (ROOT / filename).read_bytes()
+                check(
+                    original and (ROOT / folder / filename).read_bytes() == original,
+                    f"{folder}: {filename} differs from root",
+                )
+        for manifest in [
+            ROOT / "tools/Cargo.toml",
+            ROOT / "apps/Cargo.toml",
+            *ROOT.glob("templates/*/Cargo.toml"),
+        ]:
+            if manifest.exists():
+                pkg = tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]
+                check(
+                    pkg.get("publish") is False,
+                    f"{manifest}: publishing must stay disabled",
+                )
+        print("Publication metadata OK. No crates uploaded.")
 
 
 if __name__ == "__main__":

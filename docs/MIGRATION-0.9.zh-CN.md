@@ -11,7 +11,7 @@
 | 只用 Rust 的 App、Frame 和 run | 可以保留调用方式。更新版本和锁文件后，重编完整 SDK 和应用 |
 | 已用 Model、Runtime、run_windows | 原有入口保留。单窗口默认配置可选用 run_view |
 | 自行编译宿主、静态库或插件 | Rust 与原生端全部切到 ABI 9。旧 ABI 8 二进制不能混用 |
-| 直接使用 witchui-core 或原始绘制协议 | 将核心库与主库一起升级到 0.9.0。检查下游对原始结构、平台对象和隐藏方法的使用 |
+| 直接使用 witchui-core 或原始绘制协议 | 将核心库与主库一起升级到 0.9.1。检查下游对原始结构、平台对象和隐藏方法的使用 |
 | 从公开仓库的早期版本接入 | 先取得包含本次变更的完整目录。检查新事件分支和 IME 处理，再逐项开启 view、motion、accessibility 和 vector |
 
 ### 1. 更新依赖
@@ -20,7 +20,7 @@ WitchUI 当前为本地路径依赖。保留可回退的 0.8 目录、应用源�
 
 ```toml
 [dependencies]
-witchui = { path = "../WitchUI", version = "=0.9.0", default-features = false, features = ["view", "accessibility"] }
+witchui = { path = "../WitchUI", version = "=0.9.1", default-features = false, features = ["view", "accessibility"] }
 ```
 
 若直接依赖核心库，路径也要指向同一份 SDK 的 core 目录。首次更新在应用目录运行以下命令。之后的 CI 构建使用 --locked。
@@ -32,7 +32,7 @@ cargo test --locked
 cargo build --release --locked
 ```
 
-核对 Cargo.lock 中 witchui 和 witchui-core 均为 0.9.0，检查其余变动是否符合预期。不要在一个进程加载两份宿主。若自定义 C/C++ 构建，核对 `WUI_HOST_ABI`、`WuiHost` 大小与特性宏。新版本为行图层增加可见切片参数，Rust 与原生桥接都要重编。常规 Cargo 构建已经接入 build.rs。
+核对 Cargo.lock 中 witchui 和 witchui-core 均为 0.9.1，检查其余变动是否符合预期。不要在一个进程加载两份宿主。若自定义 C/C++ 构建，核对 `WUI_HOST_ABI`、`WuiHost` 大小与特性宏。新版本为行图层增加可见切片参数，Rust 与原生桥接都要重编。常规 Cargo 构建已经接入 build.rs。
 
 ### 2. 迁移启动入口
 

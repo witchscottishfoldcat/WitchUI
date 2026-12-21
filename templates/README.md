@@ -1,6 +1,8 @@
 # Standalone project templates
 
-[Download DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) · [SDK](../SDK.md) · [简体中文](README.zh-CN.md)
+**0.9.1 preparation.** Use this checkout until the [release](https://github.com/witchscottishfoldcat/WitchUI/releases) is available. The versioned download links below are for release day.
+
+[Download DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.1/WitchUI-DevTools-0.9.1.zip) · [SDK](../SDK.md) · [简体中文](README.zh-CN.md)
 
 Run the generator from `WitchUI/` after installing the SDK and DevTools. Use Python 3.11 or later. On Windows, replace `python3` with `py -3` if needed.
 

@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "witchui"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "accesskit_macos",
  "accesskit_windows",
@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "witchui-core"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "accesskit",
  "kurbo",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "witchui-tools"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "witchui",
 ]

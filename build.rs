@@ -1,4 +1,9 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=DOCS_RS");
+    // docs.rs cross-documents the Rust API without either platform SDK.
+    if std::env::var_os("DOCS_RS").is_some() {
+        return;
+    }
     println!("cargo:rerun-if-changed=native");
     // Only an explicitly instrumented build supplies a native wrapper.
     // A normal SDK build never reads a sibling checkout or development files.
