@@ -45,7 +45,7 @@ Only witchui and witchui-core target crates.io. Both ship the MIT and Apache-2.0
 
 ## Registry checklist
 
-Use current stable Cargo for workspace packaging. Rust 1.89 is the minimum for the libraries. Verify the lockfile and run the dry run from a clean commit. The consumer test uses the generated archives in target/package and local Cargo patches for the two unpublished versions. No live registry install is implied.
+Use current stable Cargo for workspace packaging. Rust 1.89 is the minimum for the libraries. Verify the lockfile and run the dry run from a clean commit. The consumer test repackages in an empty target directory using the cached dependencies and uses local Cargo patches for the two unpublished versions. No live registry install is implied.
 
 Before a separately authorized first upload, verify account email, ownership and name availability on crates.io. Use a short-lived token scoped to creation of new crates via Cargo's credential provider. Keep tokens out of shell history, issues and source files. Publish witchui-core first, wait for the matching version to appear in the index, then publish witchui. Never overwrite an existing version. Test both from a blank project without patches, verify docs.rs on both documented platforms and revoke the token. For later releases consider [Trusted Publishing](https://crates.io/docs/trusted-publishing). The native workflow has no upload permission to crates.io.
 

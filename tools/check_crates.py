@@ -63,7 +63,14 @@ def unpack(packages: Path, dest: Path, name: str):
 
 
 def check(stage: Path):
-    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
+    # A publish dry run may leave only temporary archives or stale package output.
+    target = stage / "target"
+    os.environ["CARGO_TARGET_DIR"] = str(target)
+    subprocess.run(
+        ["cargo", "package", "--workspace", "--locked", "--offline"],
+        cwd=ROOT,
+        check=True,
+    )
     readmes = {name: unpack(target / "package", stage, name) for name in CRATES}
     for name, source, features in [
         ("witchui-core", readmes["witchui-core"], []),
