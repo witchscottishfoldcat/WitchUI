@@ -2,7 +2,7 @@
 //! Keep state in the application, independent of the current layout.
 use crate::{Event, Frame, Key, Point, Pointer, Rect, Text};
 mod input;
-pub use input::{Edit, Input};
+pub use input::{Edit, Input, copy as copy_text, paste as paste_text};
 mod list;
 pub use list::VirtualList;
 
@@ -253,18 +253,18 @@ impl Checkbox {
 pub struct Switch;
 impl Switch {
     pub fn draw(f: &mut Frame<'_>, r: Rect, on: bool, theme: Theme) {
+        Self::draw_progress(f, r, f32::from(on), theme)
+    }
+    pub fn draw_progress(f: &mut Frame<'_>, r: Rect, t: f32, theme: Theme) {
+        let t = t.clamp(0., 1.);
+        #[cfg(feature = "motion")]
+        let color = crate::motion::color(0xc4c8d2, theme.accent, t);
+        #[cfg(not(feature = "motion"))]
+        let color = if t >= 0.5 { theme.accent } else { 0xc4c8d2 };
         let x = r.x + r.w - 36.;
         let y = r.y + (r.h - 20.) / 2.;
-        f.fill(
-            Rect::new(x, y, 36., 20.),
-            if on { theme.accent } else { 0xc4c8d2 },
-            10.,
-        );
-        f.fill(
-            Rect::new(x + if on { 18. } else { 2. }, y + 2., 16., 16.),
-            0xffffff,
-            8.,
-        );
+        f.fill(Rect::new(x, y, 36., 20.), color, 10.);
+        f.fill(Rect::new(x + 2. + 16. * t, y + 2., 16., 16.), 0xffffff, 8.);
     }
 }
 #[derive(Default, Debug)]
@@ -414,6 +414,13 @@ pub struct Dialog {
     restore: Option<u32>,
 }
 impl Dialog {
+    #[cfg(feature = "view")]
+    pub(crate) fn forget(&mut self, id: u32) {
+        if self.restore == Some(id) {
+            self.restore = None
+        }
+    }
+
     pub fn show(&mut self, c: &mut Controls, first: u32) {
         self.restore = c.focus;
         self.open = true;

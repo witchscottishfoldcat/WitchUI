@@ -8,7 +8,7 @@ unsafe extern "C" {
         receive: unsafe extern "C" fn(*mut c_void, *const u8, usize),
     );
 }
-fn paste() -> String {
+pub fn paste() -> String {
     unsafe extern "C" fn receive(p: *mut c_void, s: *const u8, n: usize) {
         let text = unsafe { std::slice::from_raw_parts(s, n) };
         if let Ok(t) = std::str::from_utf8(text) {
@@ -35,12 +35,109 @@ pub struct Input {
     caret: usize,
     anchor: usize,
     marked: String,
+    mark_selection: std::ops::Range<usize>,
     offset: f32,
+    advance: f32,
     pending: Option<(f32, bool)>,
     drag: bool,
     display: String,
 }
 impl Input {
+    /// Clamp native UTF-16 requests to whole graphemes. Carets round down;
+    /// nonempty replacements include both touched graphemes.
+    fn bytes(text: &str, r: std::ops::Range<usize>) -> std::ops::Range<usize> {
+        let mut units = 0;
+        let mut start = None;
+        for (i, g) in text.grapheme_indices(true) {
+            let end = units + g.encode_utf16().count();
+            if r.start < end && start.is_none() {
+                start = Some(i);
+                if r.is_empty() {
+                    return i..i;
+                }
+            }
+            if r.end <= end
+                && let Some(a) = start
+            {
+                return a..i + g.len();
+            }
+            units = end;
+        }
+        start.unwrap_or(text.len())..text.len()
+    }
+    pub fn text_state(&self) -> crate::TextState<'_> {
+        let r = self.selection();
+        let at = self.value[..r.start].encode_utf16().count();
+        if self.marked.is_empty() {
+            return crate::TextState {
+                value: std::borrow::Cow::Borrowed(&self.value),
+                selected: at..at + self.value[r].encode_utf16().count(),
+                marked: None,
+            };
+        }
+        let mut s = self.value.clone();
+        s.replace_range(r, &self.marked);
+        let a = at
+            + self.marked[..self.mark_selection.start]
+                .encode_utf16()
+                .count();
+        let b = at
+            + self.marked[..self.mark_selection.end]
+                .encode_utf16()
+                .count();
+        crate::TextState {
+            value: s.into(),
+            selected: a..b,
+            marked: Some(at..at + self.marked.encode_utf16().count()),
+        }
+    }
+    pub fn ime(&mut self, edit: crate::Ime<'_>) -> Edit {
+        if let Some(mut r) = edit.replace.clone() {
+            if !self.marked.is_empty() {
+                let state = self.text_state();
+                let mark = state.marked.unwrap();
+                let replaced = self.value[self.selection()].encode_utf16().count();
+                let map = |index: usize, right: bool| {
+                    if index < mark.start {
+                        index
+                    } else if index >= mark.end {
+                        index - mark.len() + replaced
+                    } else {
+                        mark.start + if right { replaced } else { 0 }
+                    }
+                };
+                r = map(r.start, false)..map(r.end, true);
+            }
+            let b = Self::bytes(&self.value, r);
+            self.anchor = b.start;
+            self.caret = b.end;
+        }
+        self.pending = None;
+        self.marked.clear();
+        if let Some(sel) = edit.preedit {
+            self.marked.push_str(edit.text);
+            self.mark_selection = Self::bytes(edit.text, sel);
+            Edit::Redraw
+        } else if edit.text.is_empty() && !self.selection().is_empty() && edit.replace.is_none() {
+            Edit::Redraw
+        } else if edit.text.is_empty() {
+            self.replace("")
+        } else {
+            self.insert(edit.text)
+        }
+    }
+    #[cfg(feature = "accessibility")]
+    pub fn select_chars(&mut self, anchor: usize, head: usize) {
+        self.blur();
+        let cursor = |n| {
+            self.value
+                .grapheme_indices(true)
+                .nth(n)
+                .map_or(self.value.len(), |(i, _)| i)
+        };
+        self.anchor = cursor(anchor);
+        self.caret = cursor(head)
+    }
     pub fn value(&self) -> &str {
         &self.value
     }
@@ -141,6 +238,7 @@ impl Input {
             Event::Compose(s) => {
                 self.marked.clear();
                 self.marked.push_str(s);
+                self.mark_selection = s.len()..s.len();
                 Edit::Redraw
             }
             Event::Key {
@@ -219,17 +317,11 @@ impl Input {
             _ => Edit::Pass,
         }
     }
+    /// Compatibility entry points for applications using the 0.3 API.
     pub fn draw(&mut self, f: &mut Frame<'_>, r: Rect, hint: &str, focused: bool, theme: Theme) {
-        panel(
-            f,
-            r,
-            8.,
-            if focused { theme.accent } else { theme.border },
-            theme.surface,
-        );
-        self.draw_content(f, r, hint, focused, theme);
+        self.prepare(f, r, focused, theme);
+        self.paint(f, r, hint, focused, theme)
     }
-    /// Unframed variant for decorated fields such as search.
     pub fn draw_content(
         &mut self,
         f: &mut Frame<'_>,
@@ -238,6 +330,21 @@ impl Input {
         focused: bool,
         theme: Theme,
     ) {
+        self.prepare(f, r, focused, theme);
+        self.paint_content(f, r, hint, focused, theme)
+    }
+    pub fn paint(&self, f: &mut Frame<'_>, r: Rect, hint: &str, focused: bool, theme: Theme) {
+        panel(
+            f,
+            r,
+            8.,
+            if focused { theme.accent } else { theme.border },
+            theme.surface,
+        );
+        self.paint_content(f, r, hint, focused, theme);
+    }
+    /// Resolve native hit tests, preedit and horizontal scrolling once per frame.
+    pub fn prepare(&mut self, f: &Frame<'_>, r: Rect, focused: bool, theme: Theme) {
         let style = Text::new(14., theme.ink);
         let inner = Rect::new(r.x + 11., r.y, (r.w - 22.).max(1.), r.h);
         if !focused {
@@ -266,7 +373,7 @@ impl Input {
             self.display.push_str(&self.value[..sel.start]);
             self.display.push_str(&self.marked);
             self.display.push_str(&self.value[sel.end..]);
-            (&self.display, sel.start + self.marked.len())
+            (&self.display, sel.start + self.mark_selection.end)
         } else {
             (&self.value, self.caret)
         };
@@ -280,6 +387,26 @@ impl Input {
                 .offset
                 .clamp((advance - inner.w + 2.).max(0.).min(advance), advance);
         }
+        self.advance = advance;
+    }
+    pub fn paint_content(
+        &self,
+        f: &mut Frame<'_>,
+        r: Rect,
+        hint: &str,
+        focused: bool,
+        theme: Theme,
+    ) {
+        let style = Text::new(14., theme.ink);
+        let inner = Rect::new(r.x + 11., r.y, (r.w - 22.).max(1.), r.h);
+        let sel = self.selection();
+        let composing = !self.marked.is_empty();
+        let text = if composing {
+            &self.display
+        } else {
+            &self.value
+        };
+        let advance = self.advance;
         let x = inner.x - self.offset;
         let y = r.y + (r.h - 20.) * 0.5;
         f.clipped(inner, |f| {
@@ -287,7 +414,7 @@ impl Input {
                 let start = x + f.text_width(&text[..sel.start], style);
                 if composing {
                     f.fill(
-                        Rect::new(start, y + 19., x + advance - start, 1.),
+                        Rect::new(start, y + 19., f.text_width(&self.marked, style), 1.),
                         theme.accent,
                         0.,
                     )
@@ -311,4 +438,8 @@ impl Input {
             }
         });
     }
+}
+
+pub fn copy(text: &str) -> bool {
+    !text.is_empty() && unsafe { wui_copy_text(text.as_ptr(), text.len()) != 0 }
 }

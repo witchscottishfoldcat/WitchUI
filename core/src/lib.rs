@@ -1,5 +1,15 @@
 //! Window-independent UI primitives. Coordinates are logical pixels.
+#[cfg(feature = "vector")]
+pub mod graphics;
 pub mod raw;
+/// A logical frame can be painted in multiple disjoint passes.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameInfo {
+    pub id: u64,
+    pub elapsed: std::time::Duration,
+}
+pub type VectorFn = unsafe extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void) -> i32;
+
 /// Fenwick tree for incremental height corrections and offset lookup.
 /// Positions are boundary indices 0..=len, row indices are 0..len.
 /// Non-negative finite heights only. Zero denotes a collapsed item.
@@ -77,6 +87,7 @@ impl Heights {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
 pub struct Point {
     pub x: f32,
     pub y: f32,
@@ -140,6 +151,10 @@ pub enum Pointer {
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum Event<'a> {
     Resize(Viewport),
+    Magnify {
+        at: Point,
+        factor: f32,
+    },
     Focus(bool),
     Pointer {
         phase: Pointer,
@@ -160,6 +175,7 @@ pub enum Event<'a> {
     Compose(&'a str),
     /// Committed Unicode input, independent of physical keys.
     Text(&'a str),
+    OpenFile(&'a str),
     Closing,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -193,6 +209,9 @@ impl Text {
 /// A synchronous, stack-borrowed drawing pass. No persistent widget objects.
 pub struct Frame<'a> {
     surface: &'a raw::Surface,
+    info: FrameInfo,
+    #[cfg(feature = "vector")]
+    painter: Option<VectorFn>,
     view: Viewport,
     dirty: Rect,
     caret: &'a mut Rect,
@@ -201,6 +220,9 @@ impl<'a> Frame<'a> {
     pub fn new(surface: &'a raw::Surface, view: Viewport, caret: &'a mut Rect) -> Self {
         Self {
             surface,
+            info: FrameInfo::default(),
+            #[cfg(feature = "vector")]
+            painter: None,
             dirty: Rect::new(0., 0., view.width, view.height),
             view,
             caret,
@@ -210,9 +232,34 @@ impl<'a> Frame<'a> {
     pub fn dirty(&self) -> Rect {
         self.dirty
     }
+    /// A pass confined to a host-supplied clip or retained plane. The caller
+    /// provides the physical clip; this only changes the logical damage hint.
+    pub fn region(&mut self, dirty: Rect) -> Frame<'_> {
+        Frame {
+            surface: self.surface,
+            info: self.info,
+            view: self.view,
+            dirty,
+            caret: self.caret,
+            #[cfg(feature = "vector")]
+            painter: self.painter,
+        }
+    }
     pub fn with_dirty(mut self, dirty: Rect) -> Self {
         self.dirty = dirty;
         self
+    }
+    pub fn info(&self) -> FrameInfo {
+        self.info
+    }
+    pub fn with_info(mut self, info: FrameInfo) -> Self {
+        self.info = info;
+        self
+    }
+    /// Borrow the synchronous drawing target for a custom document leaf.
+    /// Raw calls must obey the lifetime and safety requirements of raw::Surface.
+    pub fn surface(&self) -> &raw::Surface {
+        self.surface
     }
     pub fn viewport(&self) -> Viewport {
         self.view
@@ -359,7 +406,88 @@ pub struct ScrollHint {
     pub content: Rect,
     pub delta: f32,
 }
+#[cfg(feature = "accessibility")]
+pub use accesskit;
+/// Native text services use UTF-16 code units. Internal widget cursors remain UTF-8.
+pub struct TextState<'a> {
+    pub value: std::borrow::Cow<'a, str>,
+    pub selected: std::ops::Range<usize>,
+    pub marked: Option<std::ops::Range<usize>>,
+}
+pub struct Ime<'a> {
+    pub text: &'a str,
+    /// A range inside preedit text. None denotes a commit.
+    pub preedit: Option<std::ops::Range<usize>>,
+    pub replace: Option<std::ops::Range<usize>>,
+}
+impl<'a> Ime<'a> {
+    pub fn event(&self) -> Event<'a> {
+        if self.preedit.is_some() {
+            Event::Compose(self.text)
+        } else {
+            Event::Text(self.text)
+        }
+    }
+}
 pub trait App {
+    fn text_state(&self) -> Option<TextState<'_>> {
+        None
+    }
+    fn ime(&mut self, edit: Ime<'_>) -> Update {
+        self.event(edit.event())
+    }
+    #[cfg(feature = "accessibility")]
+    #[doc(hidden)]
+    fn accessibility_text_patch(&self, _v: Viewport) -> Option<accesskit::TreeUpdate> {
+        None
+    }
+    #[cfg(feature = "accessibility")]
+    fn accessibility_revision(&self) -> u64 {
+        0
+    }
+    #[cfg(feature = "accessibility")]
+    fn supports_accessibility(&self) -> bool {
+        false
+    }
+    #[cfg(feature = "accessibility")]
+    fn accessibility(&self, _viewport: Viewport) -> Option<accesskit::TreeUpdate> {
+        None
+    }
+    #[cfg(feature = "accessibility")]
+    fn perform(&mut self, _request: accesskit::ActionRequest) -> Update {
+        Update::Idle
+    }
+
+    /// Request a window clock only while motion is active. Normal input never waits for it.
+    #[cfg(feature = "motion")]
+    fn wants_frame(&self) -> bool {
+        false
+    }
+    /// While active, use second-level wakes for coarse progress under reduced motion.
+    #[cfg(feature = "motion")]
+    fn coarse_clock(&self) -> bool {
+        false
+    }
+    /// Called once per wake, before redraw. Delta excludes hidden time by default.
+    #[cfg(feature = "motion")]
+    fn advance(&mut self, _delta: std::time::Duration, _reduced: bool) -> Update {
+        Update::Idle
+    }
+    #[cfg(feature = "motion")]
+    fn catch_up_when_shown(&self) -> bool {
+        false
+    }
+
+    /// Release reconstructible resources on explicit trim or memory pressure.
+    fn trim(&mut self) {}
+    /// Opt in to root planes. All drawings must be inside Frame::plane
+    /// except background fills, overlays and repeated images.
+    fn retained_planes(&self) -> bool {
+        false
+    }
+    /// Called once before the first paint of a frame. Use this read-only
+    /// measuring context to resolve input and commit layout, not to paint.
+    fn prepare(&mut self, _frame: &Frame<'_>) {}
     /// Opt-in only. The host can draw multiple disjoint subregions per event.
     /// Non-scroll events, layout changes, hover changes etc. must return None.
     fn scroll_hint(&self) -> Option<ScrollHint> {
@@ -369,6 +497,11 @@ pub trait App {
     /// Hosts may expand or ignore the hint. Always honor Frame::dirty in draw.
     fn damage(&self) -> Option<Rect> {
         None
+    }
+    /// Optional disjoint damage within damage(). Empty uses the bounding box.
+    /// Hosts can coalesce regions and paint extra pixels at any time.
+    fn damage_regions(&self) -> &[Rect] {
+        &[]
     }
     fn event(&mut self, event: Event<'_>) -> Update;
     fn draw(&mut self, frame: &mut Frame<'_>);

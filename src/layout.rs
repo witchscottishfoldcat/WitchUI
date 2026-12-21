@@ -2,7 +2,7 @@
 //! The same calculation can be used during hit testing and during painting.
 use crate::Rect;
 
-#[derive(Clone, Copy, Default, Debug)]
+#[derive(PartialEq, Clone, Copy, Default, Debug)]
 pub struct Insets {
     pub left: f32,
     pub top: f32,
@@ -29,7 +29,7 @@ impl Insets {
         )
     }
 }
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(PartialEq, Clone, Copy, Debug, Default)]
 pub enum Align {
     Start,
     Center,
@@ -37,7 +37,7 @@ pub enum Align {
     #[default]
     Stretch,
 }
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(PartialEq, Clone, Copy, Debug, Default)]
 pub enum Justify {
     #[default]
     Start,
@@ -46,7 +46,7 @@ pub enum Justify {
     Between,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(PartialEq, Clone, Copy, Debug)]
 pub struct Track {
     basis: f32,
     min: f32,
@@ -90,7 +90,7 @@ impl Track {
         self
     }
 }
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(PartialEq, Clone, Copy, Debug, Default)]
 pub struct Flex {
     vertical: bool,
     gap: f32,
@@ -195,7 +195,7 @@ impl Flex {
         })
     }
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(PartialEq, Clone, Copy, Debug)]
 pub struct Grid {
     bounds: Rect,
     columns: usize,

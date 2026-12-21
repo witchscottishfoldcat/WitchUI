@@ -1,0 +1,60 @@
+"""Build and run unit tests in independent projects outside the SDK checkout."""
+
+import argparse
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+from create_app import SDK, TEMPLATES, scaffold
+
+
+def check(root: Path, target: str | None):
+    if root.resolve().is_relative_to(SDK):
+        raise ValueError("the output directory must be outside WitchUI")
+    for name in TEMPLATES:
+        project = scaffold(name, root / name)
+        print(f"Testing {project}", flush=True)
+        try:
+            scaffold(name, project)
+        except FileExistsError:
+            pass
+        else:
+            raise RuntimeError("template unexpectedly overwrote a project")
+
+        def cargo(*args, cwd=project):
+            subprocess.run(["cargo", *args], cwd=cwd, check=True)
+
+        cargo("fmt", "--check")
+        cargo(
+            "build", "--locked", "--release", *(["--target", target] if target else [])
+        )
+        if not target:
+            cargo(
+                "clippy",
+                "--locked",
+                "--release",
+                "--all-targets",
+                "--",
+                "-D",
+                "warnings",
+            )
+            cargo("test", "--locked", "--release")
+        print(f"OK {name}", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--out", type=Path, help="Keep generated projects under this directory."
+    )
+    parser.add_argument(
+        "--target", help="Cross-link only. The default runs tests natively."
+    )
+    args = parser.parse_args()
+    if args.out:
+        check(args.out, args.target)
+    else:
+        with tempfile.TemporaryDirectory(prefix="witchui examples ") as tmp:
+            os.environ.setdefault("CARGO_TARGET_DIR", str(Path(tmp) / "build"))
+            check(Path(tmp) / "独立示例", args.target)

@@ -40,7 +40,12 @@
     CGFloat scale = self.window.backingScaleFactor, dy = hint.delta;
     // The RAM cap covers the list, two auxiliary strips, and at most two
     // partially visible edge images. Reject excessive or subpixel motion.
-    if (rollsThisTurn >= 3 || !presented || patch || self.needsDisplay || !self.layer || !dy ||
+#ifdef WUI_VIEW
+    // Large jumps would allocate most of the viewport again within two frames.
+    if (fabs(dy) * 3 >= q.h)
+        return NO;
+#endif
+    if (rollsThisTurn >= 3 || !presented || (patch && NSIntersectsRect(region,patchBounds)) || self.needsDisplay || !self.layer || !dy ||
         q.w <= 0 || q.h <= 0 || fabs(dy) >= q.h || !NSEqualPoints(content.origin, region.origin) ||
         !NSContainsRect(self.bounds, region) || !NSContainsRect(region, content) ||
         !NSEqualRects(NSIntegralRect(region), region) ||
@@ -101,9 +106,19 @@
         if (dy > 0)
             band.origin.y = NSMaxY(content) - dy;
     }
+    frameID++;
     beginTextFrame();
-    CALayer *piece = [self slice:band];
-    if (piece) {
+    // Split the initial viewport so partially visible edges cannot pin a
+    // full-window image during a long scroll or change of direction.
+    BOOL complete = YES;
+    CGFloat end = NSMaxY(band);
+    while (band.origin.y < end) {
+        band.size.height = MIN(end - band.origin.y, fresh ? MAX(128, ceil(q.h / 8)) : q.h);
+        CALayer *piece = [self slice:band];
+        if (!piece) {
+            complete = NO;
+            break;
+        }
         CGRect frame = piece.frame;
         frame.origin.x -= strip.frame.origin.x;
         frame.origin.y -= strip.frame.origin.y;
@@ -111,8 +126,10 @@
         if (spare) {
             spare.frame = frame;
             spare.contents = piece.contents;
+            spare = nil;
         } else
             [strip addSublayer:piece];
+        band.origin.y += band.size.height;
     }
     NSRect side = NSMakeRect(NSMaxX(content), q.y, NSMaxX(region) - NSMaxX(content), q.h);
     NSRect foot =
@@ -130,7 +147,7 @@
         footer = newFooter;
         [self.layer addSublayer:footer];
     }
-    BOOL ok = piece && (NSIsEmptyRect(side) || newRail) && (NSIsEmptyRect(foot) || newFooter);
+    BOOL ok = complete && (NSIsEmptyRect(side) || newRail) && (NSIsEmptyRect(foot) || newFooter);
     finishTextFrame();
     if (!ok)
         [self dropScroll];

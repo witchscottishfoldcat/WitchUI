@@ -58,6 +58,72 @@ struct Task {
     project: usize,
     priority: usize,
 }
+#[derive(Default)]
+struct Tasks {
+    initial: usize,
+    done: Vec<bool>,
+    finished: usize,
+    custom: BTreeMap<usize, Task>,
+    rows: Vec<usize>,
+}
+impl Tasks {
+    fn new(count: usize) -> Self {
+        let done: Vec<_> = (0..count).map(|i| matches!(i % 11, 2 | 6 | 10)).collect();
+        let finished = done.iter().filter(|v| **v).count();
+        Self {
+            initial: count,
+            done,
+            finished,
+            rows: Vec::with_capacity(count),
+            ..Default::default()
+        }
+    }
+    fn task(&self, id: usize) -> (&str, usize, usize) {
+        self.custom.get(&id).map_or(
+            (
+                TITLES[id % TITLES.len()],
+                id % 4,
+                [0, 1, 2, 1, 2, 0, 1][id % 7],
+            ),
+            |t| (&t.name, t.project, t.priority),
+        )
+    }
+    fn filter(&mut self, query: &str, tab: usize, priority: usize) {
+        let q = query.trim().to_lowercase();
+        let number = q.trim_start_matches('#').parse::<usize>().ok();
+        self.rows.clear();
+        for id in (self.initial..self.done.len()).rev().chain(0..self.initial) {
+            let (title, project, level) = self.task(id);
+            if (tab == 1 && self.done[id])
+                || (tab == 2 && !self.done[id])
+                || (tab >= 3 && project != tab - 3)
+                || (priority > 0 && level + 1 != priority)
+            {
+                continue;
+            }
+            if !q.is_empty()
+                && number != Some(id + 1)
+                && !title.contains(&q)
+                && !PROJECT[project].contains(&q)
+                && !(self.custom.contains_key(&id) && title.to_lowercase().contains(&q))
+            {
+                continue;
+            }
+            self.rows.push(id);
+        }
+    }
+    fn set_done(&mut self, id: usize, on: bool) {
+        if on != self.done[id] {
+            self.done[id] = on;
+            if on {
+                self.finished += 1
+            } else {
+                self.finished -= 1
+            }
+        }
+    }
+}
+
 struct Layout {
     screen: Rect,
     side: Rect,
@@ -226,10 +292,7 @@ struct Desk {
     editing: Option<usize>,
     compact: bool,
     tab: usize,
-    done: Vec<bool>,
-    finished: usize,
-    custom: BTreeMap<usize, Task>,
-    rows: Vec<usize>,
+    data: Tasks,
     list: VirtualList,
     selected: Option<usize>,
     hover: Option<usize>,
@@ -237,12 +300,8 @@ struct Desk {
 }
 impl Desk {
     fn new() -> Self {
-        let done: Vec<_> = (0..10000).map(|i| matches!(i % 11, 2 | 6 | 10)).collect();
-        let finished = done.iter().filter(|v| **v).count();
         let mut app = Self {
-            done,
-            finished,
-            rows: Vec::with_capacity(10000),
+            data: Tasks::new(10000),
             ..Default::default()
         };
         app.rebuild();
@@ -251,62 +310,25 @@ impl Desk {
     fn row(&self) -> f32 {
         if self.compact { 39. } else { 57. }
     }
-    fn task(&self, id: usize) -> (&str, usize, usize) {
-        self.custom.get(&id).map_or(
-            (
-                TITLES[id % TITLES.len()],
-                id % 4,
-                [0, 1, 2, 1, 2, 0, 1][id % 7],
-            ),
-            |t| (&t.name, t.project, t.priority),
-        )
-    }
     fn rebuild(&mut self) {
-        let q = self.search.value().trim().to_lowercase();
-        let number = q.trim_start_matches('#').parse::<usize>().ok();
-        self.rows.clear();
-        for id in (10000..self.done.len()).rev().chain(0..10000) {
-            let (title, project, level) = self.task(id);
-            if (self.tab == 1 && self.done[id])
-                || (self.tab == 2 && !self.done[id])
-                || (self.tab >= 3 && project != self.tab - 3)
-                || (self.filter.selected > 0 && level + 1 != self.filter.selected)
-            {
-                continue;
-            }
-            if !q.is_empty()
-                && number != Some(id + 1)
-                && !title.contains(&q)
-                && !PROJECT[project].contains(&q)
-                && !(self.custom.contains_key(&id) && title.to_lowercase().contains(&q))
-            {
-                continue;
-            }
-            self.rows.push(id);
-        }
+        self.data
+            .filter(self.search.value(), self.tab, self.filter.selected);
         self.selected = None;
         self.hover = None;
         self.down = None;
-        self.list
-            .clamp(Layout::new(self.size).list, self.rows.len(), self.row());
+        self.list.clamp(
+            Layout::new(self.size).list,
+            self.data.rows.len(),
+            self.row(),
+        );
     }
     fn reset(&mut self) {
         self.list.offset = 0.;
         self.rebuild()
     }
-    fn set_done(&mut self, id: usize, on: bool) {
-        if on != self.done[id] {
-            self.done[id] = on;
-            if on {
-                self.finished += 1
-            } else {
-                self.finished -= 1
-            }
-        }
-    }
     fn toggle(&mut self, i: usize) {
-        if let Some(&id) = self.rows.get(i) {
-            self.set_done(id, !self.done[id]);
+        if let Some(&id) = self.data.rows.get(i) {
+            self.data.set_done(id, !self.data.done[id]);
             if self.tab == 1 || self.tab == 2 {
                 self.rebuild()
             }
@@ -315,13 +337,13 @@ impl Desk {
     fn open(&mut self, id: Option<usize>) {
         self.editing = id;
         if let Some(i) = id {
-            let (t, p, l) = self.task(i);
+            let (t, p, l) = self.data.task(i);
             let t = t.to_owned();
             self.name.set(&t);
             self.name.select_all();
             self.project = p;
             self.level = l;
-            self.checked = self.done[i];
+            self.checked = self.data.done[i];
         } else {
             self.name.set("");
             self.project = self.tab.saturating_sub(3);
@@ -338,8 +360,8 @@ impl Desk {
         if t.is_empty() {
             return;
         }
-        let id = self.editing.unwrap_or(self.done.len());
-        self.custom.insert(
+        let id = self.editing.unwrap_or(self.data.done.len());
+        self.data.custom.insert(
             id,
             Task {
                 name: t.into(),
@@ -347,19 +369,19 @@ impl Desk {
                 priority: self.level,
             },
         );
-        if id == self.done.len() {
-            self.done.push(false)
+        if id == self.data.done.len() {
+            self.data.done.push(false)
         }
-        self.set_done(id, self.checked);
+        self.data.set_done(id, self.checked);
         self.dialog.close(&mut self.controls);
         self.rebuild();
-        if !self.rows.contains(&id) {
+        if !self.data.rows.contains(&id) {
             self.tab = 0;
             self.search.set("");
             self.filter.selected = 0;
             self.reset()
         }
-        self.selected = self.rows.iter().position(|&v| v == id);
+        self.selected = self.data.rows.iter().position(|&v| v == id);
         if let Some(i) = self.selected {
             self.list.reveal(Layout::new(self.size).list, i, self.row());
         }
@@ -406,15 +428,18 @@ impl Desk {
         }
     }
     fn navigate(&mut self, key: Key, l: &Layout) -> bool {
-        if self.rows.is_empty() {
+        if self.data.rows.is_empty() {
             return false;
         }
-        let first = self.list.range(l.list, self.rows.len(), self.row()).start;
+        let first = self
+            .list
+            .range(l.list, self.data.rows.len(), self.row())
+            .start;
         let i = self.selected.unwrap_or(first);
         let step = (l.list.h / self.row()) as usize;
         let next = match key {
             Key::Home => 0,
-            Key::End => self.rows.len() - 1,
+            Key::End => self.data.rows.len() - 1,
             Key::PageUp => i.saturating_sub(step),
             Key::PageDown => i + step,
             Key::Up => i.saturating_sub(1),
@@ -424,12 +449,12 @@ impl Desk {
                 return true;
             }
             Key::Enter => {
-                self.open(Some(self.rows[i]));
+                self.open(Some(self.data.rows[i]));
                 return true;
             }
             _ => return false,
         }
-        .min(self.rows.len() - 1);
+        .min(self.data.rows.len() - 1);
         self.controls.focus = Some(ROWS);
         self.selected = Some(next);
         self.list.reveal(l.list, next, self.row());
@@ -437,6 +462,26 @@ impl Desk {
     }
 }
 impl App for Desk {
+    fn prepare(&mut self, f: &Frame<'_>) {
+        self.size = f.viewport();
+        let l = Layout::new(self.size);
+        let t = Theme::default();
+        let r = l.search;
+        self.search.prepare(
+            f,
+            Rect::new(r.x + 24., r.y + 1., r.w - 55., r.h - 2.),
+            self.controls.focus == Some(SEARCH),
+            t,
+        );
+        if self.dialog.open {
+            self.name.prepare(
+                f,
+                Form::new(l.screen).input,
+                self.controls.focus == Some(NAME),
+                t,
+            );
+        }
+    }
     fn scroll_hint(&self) -> Option<ScrollHint> {
         self.motion
     }
@@ -449,7 +494,7 @@ impl App for Desk {
         if let Event::Resize(v) = e {
             self.size = v;
             self.list
-                .clamp(Layout::new(v).list, self.rows.len(), self.row());
+                .clamp(Layout::new(v).list, self.data.rows.len(), self.row());
             return Update::Redraw;
         }
         let l = Layout::new(self.size);
@@ -469,7 +514,10 @@ impl App for Desk {
             };
         }
         let previous = self.list.offset;
-        if let Some(changed) = self.list.handle(e, l.list, self.rows.len(), self.row()) {
+        if let Some(changed) = self
+            .list
+            .handle(e, l.list, self.data.rows.len(), self.row())
+        {
             if changed && self.hover.is_none() && matches!(e, Event::Scroll { .. }) {
                 self.motion = Some(ScrollHint {
                     content: Rect {
@@ -518,7 +566,7 @@ impl App for Desk {
                 }
                 Edit::Redraw => return Update::Redraw,
                 Edit::Submit => {
-                    if !self.rows.is_empty() {
+                    if !self.data.rows.is_empty() {
                         self.selected = Some(0);
                         self.controls.focus = Some(ROWS);
                         self.list.offset = 0.;
@@ -532,7 +580,7 @@ impl App for Desk {
         }
         let mut changed = response.redraw;
         if let Event::Pointer { phase, at, .. } = e {
-            let hit = self.list.hit(l.list, self.rows.len(), self.row(), at);
+            let hit = self.list.hit(l.list, self.data.rows.len(), self.row(), at);
             let hover = if matches!(phase, Pointer::Leave | Pointer::Cancel) {
                 None
             } else {
@@ -549,7 +597,7 @@ impl App for Desk {
                         if check {
                             self.toggle(i)
                         } else {
-                            self.open(Some(self.rows[i]))
+                            self.open(Some(self.data.rows[i]))
                         }
                         return Update::Redraw;
                     }
@@ -573,7 +621,7 @@ impl App for Desk {
                 let pos = self.list.offset / self.row();
                 self.compact = !self.compact;
                 self.list.offset = pos * self.row();
-                self.list.clamp(l.list, self.rows.len(), self.row());
+                self.list.clamp(l.list, self.data.rows.len(), self.row());
             }
             Some(CLEAR) => {
                 self.controls.focus(SEARCH);
@@ -596,7 +644,14 @@ impl App for Desk {
         self.paint(f)
     }
 }
+#[cfg(feature = "view")]
+mod declarative;
 fn main() -> std::io::Result<()> {
+    #[cfg(feature = "view")]
+    if !std::env::args().any(|s| s == "--classic") {
+        return declarative::run();
+    }
+
     run_windows(
         Window::new("WitchUI · 任务工作台", 1000., 704.).minimum(760., 545.),
         Limits::default(),
@@ -671,20 +726,20 @@ mod tests {
         d.event(Event::Text("任务"));
         assert!(d.damage().is_some());
         press(&mut d, Key::Enter);
-        assert_eq!(d.rows.len(), 10001);
-        assert_eq!(d.task(d.rows[0]).0, "第一项任务");
+        assert_eq!(d.data.rows.len(), 10001);
+        assert_eq!(d.data.task(d.data.rows[0]).0, "第一项任务");
         click(&mut d, 420., 101.);
         d.event(Event::Text("第一项"));
-        assert_eq!(d.rows, [10000]);
+        assert_eq!(d.data.rows, [10000]);
         click(&mut d, 333., 198.);
         d.event(Event::Text("取消修改"));
         press(&mut d, Key::Escape);
-        assert_eq!(d.task(10000).0, "第一项任务");
+        assert_eq!(d.data.task(10000).0, "第一项任务");
         click(&mut d, 333., 198.);
         d.event(Event::Text("新的标题"));
         press(&mut d, Key::Enter);
-        assert_eq!(d.task(10000).0, "新的标题");
-        assert_eq!(d.rows[d.selected.unwrap()], 10000);
+        assert_eq!(d.data.task(10000).0, "新的标题");
+        assert_eq!(d.data.rows[d.selected.unwrap()], 10000);
     }
     #[test]
     fn priority_filter_and_checkbox() {
@@ -693,14 +748,14 @@ mod tests {
         press(&mut d, Key::Down);
         press(&mut d, Key::Enter);
         assert_eq!(d.filter.selected, 1);
-        assert!(d.rows.iter().all(|i| d.task(*i).2 == 0));
+        assert!(d.data.rows.iter().all(|i| d.data.task(*i).2 == 0));
         click(&mut d, 73., 150.);
         assert_eq!(d.tab, 1);
-        let count = d.rows.len();
-        let old = d.rows[0];
+        let count = d.data.rows.len();
+        let old = d.data.rows[0];
         click(&mut d, 246., 199.);
-        assert!(d.done[old]);
-        assert_eq!(d.rows.len(), count - 1);
+        assert!(d.data.done[old]);
+        assert_eq!(d.data.rows.len(), count - 1);
     }
     #[test]
     fn all_widths_keep_dialog_and_rows_accessible() {

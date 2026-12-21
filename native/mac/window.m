@@ -1,4 +1,5 @@
 #include "../window.h"
+#include "graphics.h"
 #include "raster.h"
 #import <QuartzCore/QuartzCore.h>
 #include <malloc/malloc.h>
@@ -13,6 +14,7 @@ static NSWindow *openWindow(void);
 static void releaseInactiveSurfaces(void);
 static void reclaim(void) {
     releaseInactiveSurfaces();
+    clearGeometry();
     trimTextCache();
     malloc_zone_pressure_relief(NULL, 0);
 }
@@ -57,9 +59,20 @@ static unsigned keyCode(unsigned key) {
         return key + 256;
     }
 }
+#ifdef WUI_VECTOR
+#include "planes.h"
+#endif
 static void emit(void *ctx, Draw *d) {
     Canvas *v = ctx;
     CGContextRef c = v->ctx;
+#ifdef WUI_VECTOR
+    if (v->planes && !c && (d->op == 1 || d->op == 10)) {
+        planeFill(v, d);
+        return;
+    }
+    if (!c && d->op != 7 && d->op != 11 && d->op != 6)
+        return;
+#endif
     if (d->op == 9) {
         CGContextSaveGState(c);
         CGContextSetRGBStrokeColor(c, ((d->color >> 16) & 255) / 255.,
@@ -88,10 +101,17 @@ static void emit(void *ctx, Draw *d) {
 #ifdef WUI_TEST
 static unsigned frameCount;
 #endif
+static void copyClientText(void *ctx, const char *bytes, size_t len) {
+    [(__bridge NSMutableData *)ctx appendBytes:bytes length:len];
+}
 @interface WUIContent : NSView <NSTextInputClient, NSWindowDelegate> {
   @public
     WuiHost binding;
-    uint64_t serial;
+#ifdef WUI_VECTOR
+    WUIPlanes *planes;
+    BOOL layerPending;
+#endif
+    uint64_t serial, frameID;
     const WuiHost *host;
     WuiRect caret;
     CALayer *strip, *rail, *footer;
@@ -102,15 +122,83 @@ static unsigned frameCount;
     NSRect patchBounds;
     CGFloat patchScale;
     CGContextRef paintBuffer;
-    BOOL presented;
+    BOOL presented, fragmented;
     NSTrackingArea *tracking;
     NSString *marked;
     NSRange selection;
     BOOL closing;
+#ifdef WUI_MOTION
+    CADisplayLink *clockLink;
+    NSTimer *clockTimer;
+    BOOL clockSuspended, coarse;
+#ifdef WUI_MOTION_PROBE
+    unsigned ticksDelivered;
+#endif
+#endif
 }
 @end
 @implementation WUIContent
+#ifdef WUI_MOTION
+#include "motion.inc"
+#endif
+#ifdef WUI_VECTOR
+- (BOOL)wantsUpdateLayer {
+    return NO;
+}
+- (void)updateLayer {
+    if (!host || closing || !planes || (!layerPending && frameID))
+        return;
+    layerPending = NO;
+    if (patch)
+        [self discardPatch];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [planes begin:self];
+    Canvas c = {
+        NULL, self.window.isKeyWindow, -CGFLOAT_MAX, CGFLOAT_MAX, self.window.backingScaleFactor,
+        NULL, (__bridge void *)planes, planeCommand};
+    beginTextFrame();
+    NSSize size = self.bounds.size;
+    host->draw(host->state, &c, emit, size.width, size.height, c.scale, &caret,
+               (WuiRect){0, 0, size.width, size.height}, ++frameID, WUI_VECTOR_FN);
+    finishTextFrame();
+    [planes finish];
+    presented = YES;
+    // A dense or high-DPI scene may exceed the visible plane budget. Replay
+    // this same logical frame into one surface rather than losing content.
+    if (planes->overflow) {
+        [planes reset];
+        size_t w = ceil(size.width * c.scale), h = ceil(size.height * c.scale);
+        CGContextRef fallback =
+            CGBitmapContextCreate(NULL, w, h, 8, 0, planes->colors,
+                                  kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+        if (fallback) {
+            CGContextTranslateCTM(fallback, 0, h);
+            CGContextScaleCTM(fallback, c.scale, -c.scale);
+            [self paint:self.bounds ctx:fallback];
+            CGImageRef image = CGBitmapContextCreateImage(fallback);
+            self.layer.contentsScale = c.scale;
+            self.layer.contents = (__bridge id)image;
+            if (image)
+                CGImageRelease(image);
+            CGContextRelease(fallback);
+        }
+    } else if (self.layer.contents)
+        self.layer.contents = nil;
+#ifdef WUI_TEST
+    if (frameID % 100 == 1)
+        printf("LAYERS,%llu,%lu,%lu\n", (unsigned long long)frameID, (unsigned long)planes->cursor,
+               (unsigned long)planes->used);
+#endif
+    [CATransaction commit];
+#ifdef WUI_TEST
+    frameCount++;
+#endif
+}
+#endif
 - (CALayer *)makeBackingLayer {
+    if (self.wantsUpdateLayer)
+        return [super makeBackingLayer];
     CALayer *l = [CALayer layer];
     l.contentsFormat = kCAContentsFormatRGBA8Uint;
     return l;
@@ -148,7 +236,25 @@ static unsigned frameCount;
             [self setNeedsDisplay:YES];
         [self discardPatch];
     }
-    [self paint:dirty ctx:NSGraphicsContext.currentContext.CGContext];
+    frameID++;
+    CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
+    const NSRect *rects = NULL;
+    NSInteger count = 0;
+    if (fragmented) {
+        [self getRectsBeingDrawn:&rects count:&count];
+        fragmented = NO;
+    }
+    if (count > 1 && count <= 16) {
+        beginTextFrame();
+        for (NSInteger i = 0; i < count; i++) {
+            CGContextSaveGState(ctx);
+            CGContextClipToRect(ctx, rects[i]);
+            [self paint:rects[i] ctx:ctx];
+            CGContextRestoreGState(ctx);
+        }
+        finishTextFrame();
+    } else
+        [self paint:dirty ctx:ctx];
     presented = YES;
 #ifdef WUI_TEST
     frameCount++;
@@ -156,28 +262,72 @@ static unsigned frameCount;
 }
 - (void)paint:(NSRect)dirty ctx:(CGContextRef)ctx {
     NSSize size = self.bounds.size;
-    Canvas c = {ctx, self.window.isKeyWindow, 0, size.height, self.window.backingScaleFactor, NULL};
+    Canvas c = {.ctx = ctx,
+                .focused = self.window.isKeyWindow,
+                .maxY = size.height,
+                .scale = self.window.backingScaleFactor};
+#ifdef WUI_VECTOR
+    c.minY = -CGFLOAT_MAX;
+    c.maxY = CGFLOAT_MAX;
+#endif
     // Opaque content owns the full dirty region, including any unpainted space.
     fill(c.ctx, dirty, 0xffffff, 0);
     BOOL outer = !recording;
     if (outer)
         beginTextFrame();
     host->draw(host->state, &c, emit, size.width, size.height, c.scale, &caret,
-               (WuiRect){dirty.origin.x, dirty.origin.y, dirty.size.width, dirty.size.height});
+               (WuiRect){dirty.origin.x, dirty.origin.y, dirty.size.width, dirty.size.height},
+               frameID, WUI_VECTOR_FN);
     if (outer)
         finishTextFrame();
+#ifdef WUI_TRACE
+    size_t bitmapBytes = paintBuffer ? CGBitmapContextGetBytesPerRow(paintBuffer) *
+                                           CGBitmapContextGetHeight(paintBuffer)
+                                     : 0;
+    for (CALayer *s in strip.sublayers)
+        if (s.contents) {
+            CGImageRef i = (__bridge CGImageRef)s.contents;
+            bitmapBytes += CGImageGetHeight(i) * CGImageGetBytesPerRow(i);
+        }
+    fprintf(stderr, "SURFACE,%llu,%llu,%u,%zu,%zu,%.2f\n", (unsigned long long)serial,
+            (unsigned long long)frameID, committed->count, committed->cost, bitmapBytes, c.scale);
+#endif
 }
 #include "scroll.inc"
 // Repeated edits in one small rect avoid copying the full backing store.
 // CGBitmapContextCreateImage gives CA a stable copy-on-write snapshot.
 - (BOOL)updatePatch:(NSRect)rect {
     CGFloat scale = self.window.backingScaleFactor;
-    if (!presented || self.needsDisplay || !self.layer || scale <= 0 ||
-        !NSContainsRect(self.bounds, rect))
+    BOOL pending = self.needsDisplay;
+#ifdef WUI_VECTOR
+    if (planes)
+        pending = layerPending;
+#endif
+    if (!presented || pending || !self.layer || scale <= 0 || !NSContainsRect(self.bounds, rect))
         return NO;
     rect = NSIntegralRect(rect);
     size_t width = ceil(rect.size.width * scale), height = ceil(rect.size.height * scale);
-    if (!width || !height || width > 32768 || height > 32768 || width * height > 40960)
+    // A moving curve can reuse a slightly larger patch across successive
+    // pointer positions. Fallback unions the old footprint on leaving it.
+#ifdef WUI_VECTOR
+    const size_t budget = 160 * 1024;
+    if (patch && NSContainsRect(patchBounds, rect) && patchScale == scale)
+        rect = patchBounds;
+#ifndef WUI_MOTION
+    else if (!strip && !planes && !patch && width * height >= 16384) {
+        NSRect bigger = NSIntersectionRect(self.bounds, NSInsetRect(rect, -20, -20));
+        if (bigger.size.width * bigger.size.height * scale * scale <= budget)
+            rect = bigger;
+    }
+#endif
+    width = ceil(rect.size.width * scale);
+    height = ceil(rect.size.height * scale);
+#else
+    const size_t budget = 40960;
+#endif
+    if (strip && NSIntersectsRect(rect, scrollBounds))
+        return NO;
+    if (!width || !height || width > 32768 || height > 32768 || width * height > budget)
         return NO;
     if (patch && (patchScale != scale || !NSEqualRects(rect, patchBounds)))
         return NO;
@@ -200,7 +350,13 @@ static unsigned frameCount;
     CGContextSaveGState(paintBuffer);
     CGContextTranslateCTM(paintBuffer, -rect.origin.x * scale, NSMaxY(rect) * scale);
     CGContextScaleCTM(paintBuffer, scale, -scale);
+    frameID++;
     [self paint:rect ctx:paintBuffer];
+#ifdef WUI_TEST
+    if (frameID % 20 == 0)
+        printf("PATCH,%llu,%.1f,%.1f\n", (unsigned long long)frameID, rect.size.width,
+               rect.size.height);
+#endif
     CGContextRestoreGState(paintBuffer);
     CGImageRef image = CGBitmapContextCreateImage(paintBuffer);
     if (!image) {
@@ -218,10 +374,20 @@ static unsigned frameCount;
     return YES;
 }
 - (void)invalidateRegion:(WuiRect)region {
+#ifdef WUI_VECTOR
+    if (planes) {
+        if (region.w > 0 && region.h > 0 && region.w * region.h <= 20000 && !layerPending &&
+            [self updatePatch:NSMakeRect(region.x, region.y, region.w, region.h)])
+            return;
+        layerPending = YES;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+#endif
     NSRect rect = NSMakeRect(region.x, region.y, region.w, region.h);
     if (region.w > 0 && region.h > 0 && host && [self roll:host->scroll(host->state) within:rect])
         return;
-    if (strip) {
+    if (strip && (NSIsEmptyRect(rect) || NSIntersectsRect(scrollBounds, rect))) {
         if (region.w > 0 && region.h > 0)
             rect = NSUnionRect(rect, scrollBounds);
         [self dropScroll];
@@ -254,13 +420,51 @@ static unsigned frameCount;
     NSData *bytes = [value dataUsingEncoding:NSUTF8StringEncoding];
     int response =
         host->event(host->state, kind, code, flags, p.x, p.y, d.x, d.y, bytes.bytes, bytes.length);
+    [self applyResponse:response];
+}
+- (void)applyResponse:(int)response {
+#ifdef WUI_MOTION
+    BOOL slow = (response & WUI_COARSE) != 0;
+    if (slow != coarse) {
+        [self stopClock];
+        coarse = slow;
+    }
+    response &= ~WUI_COARSE;
+    [self scheduleClock:(response & WUI_ACTIVE) != 0];
+    response &= ~WUI_ACTIVE;
+#endif
     if (response == WUI_REDRAW) {
-        [self invalidateRegion:host->damage(host->state)];
+        WuiRect pieces[8];
+        size_t count = host->regions(host->state, pieces, 8);
+#ifdef WUI_VECTOR
+        if (planes)
+            count = 0;
+#endif
+        if (count) {
+            // A transient patch or scrolling strip is newer than the backing store.
+            if (patch) {
+                [self setNeedsDisplayInRect:patchBounds];
+                [self discardPatch];
+            }
+            if (strip) {
+                [self setNeedsDisplayInRect:scrollBounds];
+                [self dropScroll];
+            }
+            fragmented = YES;
+            for (size_t i = 0; i < count; i++) {
+                WuiRect r = pieces[i];
+                [self setNeedsDisplayInRect:NSMakeRect(r.x, r.y, r.w, r.h)];
+            }
+        } else
+            [self invalidateRegion:host->damage(host->state)];
     }
     if (response == WUI_QUIT)
         [self.window performSelector:@selector(performClose:) withObject:nil afterDelay:0];
 }
 - (void)resize {
+#ifdef WUI_VECTOR
+    layerPending = YES;
+#endif
     NSSize size = self.bounds.size;
     [self send:WUI_RESIZE
           code:0
@@ -273,10 +477,28 @@ static unsigned frameCount;
 - (void)windowDidResize:(NSNotification *)n {
     [self resize];
 }
-- (void)windowDidChangeBackingProperties:(NSNotification *)n {
+- (void)screenChanged {
+    [self dropScroll];
+    [self discardPatch];
+#ifdef WUI_VECTOR
+    [planes reset];
+#endif
     [self resize];
+    if (marked.length) [self.inputContext invalidateCharacterCoordinates];
+}
+- (void)windowDidChangeScreen:(NSNotification *)n {
+    [self screenChanged];
+}
+- (void)windowDidMove:(NSNotification *)n {
+    if (marked.length) [self.inputContext invalidateCharacterCoordinates];
+}
+- (void)windowDidChangeBackingProperties:(NSNotification *)n {
+    [self screenChanged];
 }
 - (void)windowDidMiniaturize:(NSNotification *)n {
+#ifdef WUI_MOTION
+    [self suspendClock];
+#endif
     [self invalidateRegion:(WuiRect){0}];
     reclaim();
 }
@@ -284,11 +506,15 @@ static unsigned frameCount;
     [self send:WUI_FOCUS code:1 flags:0 at:NSZeroPoint delta:NSZeroPoint value:nil];
 }
 - (void)windowDidResignKey:(NSNotification *)n {
+    [self unmarkText];
     [self send:WUI_CANCEL code:0 flags:0 at:NSZeroPoint delta:NSZeroPoint value:nil];
     [self send:WUI_FOCUS code:0 flags:0 at:NSZeroPoint delta:NSZeroPoint value:nil];
 }
 - (void)windowWillClose:(NSNotification *)n {
     closing = YES;
+#ifdef WUI_MOTION
+    [self stopClock];
+#endif
     [self dropScroll];
     [self discardPatch];
     if (host)
@@ -338,19 +564,31 @@ static unsigned frameCount;
     [self send:kind code:0 flags:modifiers(e) at:p delta:d value:nil];
 }
 - (void)mouseDown:(NSEvent *)e {
+    [self unmarkText];
     [self pointer:e kind:WUI_DOWN];
+    if (self.needsDisplay) [self displayIfNeeded];
 }
 - (void)mouseDragged:(NSEvent *)e {
     [self pointer:e kind:WUI_DRAG];
 }
 - (void)mouseUp:(NSEvent *)e {
     [self pointer:e kind:WUI_UP];
+    if (self.needsDisplay) [self displayIfNeeded];
 }
 - (void)mouseMoved:(NSEvent *)e {
     [self pointer:e kind:WUI_MOVE];
 }
 - (void)mouseExited:(NSEvent *)e {
     [self pointer:e kind:WUI_LEAVE];
+}
+- (void)magnifyWithEvent:(NSEvent *)e {
+    NSPoint at = [self convertPoint:e.locationInWindow fromView:nil];
+    [self send:WUI_MAGNIFY
+          code:0
+         flags:modifiers(e)
+            at:at
+         delta:NSMakePoint(MAX(0.01, 1. + e.magnification), 0)
+         value:nil];
 }
 - (void)scrollWheel:(NSEvent *)e {
     [self pointer:e kind:WUI_SCROLL];
@@ -404,55 +642,29 @@ static unsigned frameCount;
 }
 - (void)doCommandBySelector:(SEL)selector {
 }
-- (void)insertText:(id)value replacementRange:(NSRange)r {
-    marked = nil;
-    selection = NSMakeRange(0, 0);
-    [self send:WUI_TEXT
-          code:0
-         flags:0
-            at:NSZeroPoint
-         delta:NSZeroPoint
-         value:[value isKindOfClass:NSString.class] ? value : [value string]];
-}
-- (void)setMarkedText:(id)value selectedRange:(NSRange)sel replacementRange:(NSRange)r {
-    marked = [value isKindOfClass:NSString.class] ? value : [value string];
-    selection = sel;
-    [self send:WUI_COMPOSE code:0 flags:0 at:NSZeroPoint delta:NSZeroPoint value:marked];
-}
-- (void)unmarkText {
-    if (marked.length)
-        [self insertText:marked replacementRange:NSMakeRange(NSNotFound, 0)];
-}
-- (BOOL)hasMarkedText {
-    return marked.length > 0;
-}
-- (NSRange)markedRange {
-    return NSMakeRange(marked.length ? 0 : NSNotFound, marked.length);
-}
-- (NSRange)selectedRange {
-    return selection;
-}
-- (NSArray *)validAttributesForMarkedText {
-    return @[];
-}
-- (NSAttributedString *)attributedSubstringForProposedRange:(NSRange)r
-                                                actualRange:(NSRangePointer)a {
-    return nil;
-}
-- (NSUInteger)characterIndexForPoint:(NSPoint)p {
-    return NSNotFound;
-}
-- (NSRect)firstRectForCharacterRange:(NSRange)r actualRange:(NSRangePointer)a {
-    if (a)
-        *a = r;
-    NSRect box = NSMakeRect(caret.x, caret.y, MAX(1, caret.w), MAX(1, caret.h));
-    return [self.window convertRectToScreen:[self convertRect:box toView:nil]];
-}
+#include "text.inc"
 @end
 
+#ifdef WUI_VECTOR
+@interface WUIRetainedContent : WUIContent
+@end
+@implementation WUIRetainedContent
+- (BOOL)wantsUpdateLayer {
+    return YES;
+}
+@end
+#endif
 static void releaseInactiveSurfaces(void) {
     for (NSWindow *w in windows) {
         WUIContent *v = (WUIContent *)w.contentView;
+#ifdef WUI_VECTOR
+        if(v->host)v->host->event(v->host->state,WUI_PRESSURE,0,0,0,0,0,0,NULL,0);
+        if (v->planes) {
+            [v->planes reset];
+            v->layerPending = YES;
+            [v setNeedsDisplay:YES];
+        }
+#endif
         if (v->strip || v->patch)
             [v invalidateRegion:(WuiRect){0}];
     }
@@ -479,14 +691,28 @@ static NSWindow *openWindow(void) {
     w.colorSpace = NSColorSpace.sRGBColorSpace;
     w.title = [NSString stringWithUTF8String:h->title];
     w.contentMinSize = NSMakeSize(h->min_width, h->min_height);
-    WUIContent *view = [[WUIContent alloc] initWithFrame:r];
-    view->serial = ++nextId;
+    uint64_t serial = ++nextId;
+    void *state = h->create(h->state, serial);
+    Class type = WUIContent.class;
+#ifdef WUI_VECTOR
+    if (h->retained(state))
+        type = WUIRetainedContent.class;
+#endif
+    WUIContent *view = [[type alloc] initWithFrame:r];
+    view->serial = serial;
     view->binding = *h;
-    view->binding.state = h->create(h->state, view->serial);
+    view->binding.state = state;
     view->host = &view->binding;
+#ifdef WUI_VECTOR
+    if (type == WUIRetainedContent.class)
+        view->planes = [WUIPlanes new];
+#endif
     if (view->serial > 1)
         w.title = [w.title stringByAppendingFormat:@" · %llu", (unsigned long long)view->serial];
     [windows addObject:w];
+#ifdef WUI_AX
+    h->attach(state, (__bridge void *)view, serial);
+#endif
     w.contentView = view;
     view.wantsLayer = YES;
     view.layerContentsRedrawPolicy = NSViewLayerContentsRedrawOnSetNeedsDisplay;
@@ -548,8 +774,36 @@ int wui_post(int cmd, uint64_t sid) {
       case WUI_REMOVE:
           [w performClose:nil];
           break;
+#ifdef WUI_STUDIO
+      case WUI_PICK: {
+          if (!w)
+              break;
+          NSOpenPanel *panel = [NSOpenPanel openPanel];
+          panel.allowsMultipleSelection = NO;
+          panel.canChooseDirectories = NO;
+          [panel beginSheetModalForWindow:w
+                        completionHandler:^(NSModalResponse result) {
+                          if (result != NSModalResponseOK || !factory || generation != ticket)
+                              return;
+                          NSWindow *target = findWindow(sid);
+                          WUIContent *content = (WUIContent *)target.contentView;
+                          if (content && panel.URL.isFileURL)
+                              [content send:WUI_FILE
+                                       code:0
+                                      flags:0
+                                         at:NSZeroPoint
+                                      delta:NSZeroPoint
+                                      value:panel.URL.path];
+                        }];
+          break;
+      }
+#endif
+      case WUI_ACCESS:
+          if (w) [(WUIContent *)w.contentView send:WUI_ACCESS code:0 flags:0 at:NSZeroPoint delta:NSZeroPoint value:nil];
+          break;
       case WUI_REFRESH:
-          [w.contentView setNeedsDisplay:YES];
+          if (w)
+              [(WUIContent *)w.contentView invalidateRegion:(WuiRect){0}];
           break;
       case WUI_TRIM:
           reclaim();
@@ -558,13 +812,29 @@ int wui_post(int cmd, uint64_t sid) {
     });
     return 1;
 }
+#ifdef WUI_STUDIO
+uint64_t wui_loop_token(void) { return NSThread.isMainThread ? generation : 0; }
+void wui_notify(uint64_t token, uint64_t sid) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (token && token == generation && factory && !stopping)
+          wui_post(WUI_REFRESH, sid);
+    });
+}
+#endif
 int wui_run(const WuiHost *h) {
+    if (h->abi != WUI_HOST_ABI || h->host_size != sizeof(WuiHost))
+        return 5;
     @autoreleasepool {
         if (!NSThread.isMainThread || factory || NSApp.isRunning)
             return 1;
         NSApplication *app = NSApplication.sharedApplication;
 #ifdef WUI_TEST
-        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+#ifdef WUI_MOTION_PROBE
+        if (getenv("WUI_THREE") || getenv("WUI_FOREGROUND"))
+            [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        else
+#endif
+            [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
 #else
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
 #endif
@@ -601,13 +871,24 @@ int wui_run(const WuiHost *h) {
         for (NSWindow *w in windows.copy)
             [w close];
         windows = nil;
+        clearGeometry();
         factory = NULL;
         trimTextCache();
     }
     return 0;
 }
 #ifdef WUI_TEST
-#ifdef WUI_MULTI
+#ifdef WUI_SOAK
+#include "../../tools/soak-probe.m"
+#elif defined(WUI_PLATFORM)
+#include "../../tools/platform-probe.m"
+#elif defined(WUI_MOTION_PROBE)
+#include "../../tools/motion-probe.m"
+#elif defined(WUI_STUDIO_TEST)
+#include "../../tools/studio-probe.m"
+#elif defined(WUI_CANVAS)
+#include "../../tools/canvas-probe.m"
+#elif defined(WUI_MULTI)
 #include "../../tools/windows-probe.m"
 #elif defined(WUI_PACED)
 #include "../../tools/paced-probe.m"

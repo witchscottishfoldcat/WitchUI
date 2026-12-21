@@ -1,13 +1,13 @@
 use super::*;
 use std::fmt::Write;
 
-fn line(f: &mut Frame<'_>, x: f32, y: f32, w: f32) {
+pub(super) fn line(f: &mut Frame<'_>, x: f32, y: f32, w: f32) {
     f.fill(Rect::new(x, y, w, 1.), 0xeef0f4, 0.)
 }
-fn dot(f: &mut Frame<'_>, x: f32, y: f32, d: f32, c: u32) {
+pub(super) fn dot(f: &mut Frame<'_>, x: f32, y: f32, d: f32, c: u32) {
     f.fill(Rect::new(x - d / 2., y - d / 2., d, d), c, d / 2.);
 }
-fn words(f: &mut Frame<'_>, r: Rect, s: &str, size: f32, c: u32) {
+pub(super) fn words(f: &mut Frame<'_>, r: Rect, s: &str, size: f32, c: u32) {
     f.label(
         point(r.x, r.y + (r.h - size - 6.) * 0.5),
         r.w,
@@ -15,7 +15,7 @@ fn words(f: &mut Frame<'_>, r: Rect, s: &str, size: f32, c: u32) {
         Text::new(size, c),
     );
 }
-fn logo(f: &mut Frame<'_>, x: f32, y: f32, t: Theme) {
+pub(super) fn logo(f: &mut Frame<'_>, x: f32, y: f32, t: Theme) {
     f.fill(Rect::new(x, y, 32., 32.), t.accent, 9.);
     let path = [(6., 10.), (11., 23.), (16., 12.), (21., 23.), (26., 10.)];
     for p in path.windows(2) {
@@ -34,7 +34,7 @@ fn logo(f: &mut Frame<'_>, x: f32, y: f32, t: Theme) {
         Text::new(21., t.ink).bold(),
     );
 }
-fn nav_icon(f: &mut Frame<'_>, x: f32, y: f32, i: usize, c: u32, bg: u32) {
+pub(super) fn nav_icon(f: &mut Frame<'_>, x: f32, y: f32, i: usize, c: u32, bg: u32) {
     match i {
         0 => {
             for dy in [-5., 0., 5.] {
@@ -55,7 +55,7 @@ fn nav_icon(f: &mut Frame<'_>, x: f32, y: f32, i: usize, c: u32, bg: u32) {
         _ => f.fill(Rect::new(x - 5., y - 5., 10., 10.), COLORS[i - 3], 3.),
     }
 }
-fn priority(f: &mut Frame<'_>, x: f32, y: f32, level: usize) {
+pub(super) fn priority(f: &mut Frame<'_>, x: f32, y: f32, level: usize) {
     let ink = [0xe56552, 0xd89132, 0x658cca][level];
     for j in 0..3 {
         let h = 5. + 4. * j as f32;
@@ -110,9 +110,9 @@ impl Desk {
             );
             if i < 3 && s.w > 180. {
                 let n = [
-                    self.done.len(),
-                    self.done.len() - self.finished,
-                    self.finished,
+                    self.data.done.len(),
+                    self.data.done.len() - self.data.finished,
+                    self.data.finished,
                 ][i];
                 let value = n.to_string();
                 let style = Text::new(12., if active { t.accent } else { 0x8b91a1 });
@@ -136,9 +136,8 @@ impl Desk {
         );
         Switch::draw(f, r, self.compact, t);
     }
-    pub(super) fn paint(&mut self, f: &mut Frame<'_>) {
+    pub(super) fn paint(&self, f: &mut Frame<'_>) {
         let t = Theme::default();
-        self.size = f.viewport();
         let l = Layout::new(self.size);
         let c = &self.controls;
         let dirty = f.dirty();
@@ -152,7 +151,7 @@ impl Desk {
             {
                 f.fill(dirty, t.surface, 0.);
                 self.name
-                    .draw(f, m.input, "输入任务名称", c.focus == Some(NAME), t);
+                    .paint(f, m.input, "输入任务名称", c.focus == Some(NAME), t);
                 return;
             }
         }
@@ -170,7 +169,7 @@ impl Desk {
                 title,
                 Text::new(25., t.ink).bold(),
             );
-            let count = self.rows.len().to_string();
+            let count = self.data.rows.len().to_string();
             let pill = Rect::new(
                 l.title.x + 114.,
                 l.title.y + 7.,
@@ -202,7 +201,7 @@ impl Desk {
             );
             let field = Rect::new(r.x + 24., r.y + 1., r.w - 55., r.h - 2.);
             self.search
-                .draw_content(f, field, "搜索任务、项目或编号", c.focus == Some(SEARCH), t);
+                .paint_content(f, field, "搜索任务、项目或编号", c.focus == Some(SEARCH), t);
             if !self.search.value().is_empty() {
                 Button::Quiet.draw(f, Target::new(CLEAR, l.clear), "×", c, t);
             }
@@ -221,7 +220,7 @@ impl Desk {
             }
             line(f, l.head.x, l.list.y - 1., l.head.w);
         }
-        if self.rows.is_empty() {
+        if self.data.rows.is_empty() {
             let r = Rect::new(l.list.x, l.list.y + l.list.h / 2. - 36., l.list.w, 32.);
             centered(f, r, "没有匹配的任务", Text::new(17., t.ink).bold());
             centered(
@@ -233,10 +232,10 @@ impl Desk {
         }
         let mut code = String::with_capacity(14);
         self.list
-            .draw(f, l.list, self.rows.len(), self.row(), |f, i, r| {
-                let id = self.rows[i];
-                let (title, group, lev) = self.task(id);
-                let done = self.done[id];
+            .draw(f, l.list, self.data.rows.len(), self.row(), |f, i, r| {
+                let id = self.data.rows[i];
+                let (title, group, lev) = self.data.task(id);
+                let done = self.data.done[id];
                 let active = self.selected == Some(i);
                 let hot = self.hover == Some(i);
                 if active || hot {
@@ -292,7 +291,7 @@ impl Desk {
         }
         let r = l.footer;
         line(f, r.x, r.y, r.w);
-        let range = self.list.range(l.list, self.rows.len(), self.row());
+        let range = self.list.range(l.list, self.data.rows.len(), self.row());
         let info = if range.is_empty() {
             String::from("0 项")
         } else {
@@ -300,11 +299,11 @@ impl Desk {
                 "{} – {}  /  {} 项",
                 range.start + 1,
                 range.end,
-                self.rows.len()
+                self.data.rows.len()
             )
         };
         words(f, r, &info, 12., t.muted);
-        let percent = self.finished as f32 / self.done.len() as f32;
+        let percent = self.data.finished as f32 / self.data.done.len() as f32;
         let x = r.x + r.w - 214.;
         f.fill(Rect::new(x, r.y + 20., 100., 5.), t.tint, 2.5);
         f.fill(Rect::new(x, r.y + 20., 100. * percent, 5.), t.accent, 2.5);
@@ -320,7 +319,7 @@ impl Desk {
             self.paint_form(f, Form::new(l.screen), t);
         }
     }
-    fn paint_form(&mut self, f: &mut Frame<'_>, m: Form, t: Theme) {
+    fn paint_form(&self, f: &mut Frame<'_>, m: Form, t: Theme) {
         let c = &self.controls;
         self.dialog.draw(f, m.bounds, t);
         let x = m.input.x;
@@ -342,7 +341,7 @@ impl Desk {
             f.label(point(x, y - 25.), 132., s, Text::new(13., t.muted));
         }
         self.name
-            .draw(f, m.input, "输入任务名称", c.focus == Some(NAME), t);
+            .paint(f, m.input, "输入任务名称", c.focus == Some(NAME), t);
         for (i, r) in m.groups.iter().enumerate() {
             let id = GROUP + i as u32;
             let selected = i == self.project;

@@ -56,6 +56,10 @@ typedef struct {
     CGFloat minY, maxY;
     CGFloat scale;
     CGImageRef (*fallback)(CGFloat, CGFloat, CGFloat);
+#ifdef WUI_VECTOR
+    void *planes;
+    int (*compose)(void *,const void *);
+#endif
 } Canvas;
 
 // Positions, cursor, selection and hover are transient; only cache shaped lines.
@@ -103,6 +107,14 @@ static void beginTextFrame(void) {
     recording = YES;
 }
 static void finishTextFrame(void) {
+#ifdef WUI_VIEW
+    // A small edit or scroll band sees only a fraction of the viewport.
+    // Accumulate short strips. Rotate after a full viewport to bound eviction work.
+    if (building->count < 24 && building->cost < textBudget / 2) {
+        recording = NO;
+        return;
+    }
+#endif
     // The old frame is no longer queried. Drop its unreferenced lines now,
     // before any new backing images are allocated.
     dropText(committed);

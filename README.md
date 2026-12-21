@@ -1,6 +1,248 @@
-# WitchUI 0.3 · 多窗口与渲染预算
+# WitchUI 0.9 · Rust 原生桌面 UI 试用版
 
-一个事件驱动的 Rust 原生桌面 UI 框架。将整个 WitchUI 目录复制到任意位置即可独立构建。无需编辑器源码、WebView 或前置代码生成。本地 witchui-core 没有第三方依赖。单行输入组件使用 unicode-segmentation 划分用户可见字符。构建期使用 cc 编译平台代码。
+[最小 API](docs/API-0.9.md) · [从 0.8 迁移](docs/MIGRATION-0.9.md) · [独立应用模板](templates/README.md) · [双平台 CI](.github/workflows/native.yml) · [版本和许可检查](docs/RELEASE.md) · [本次实测](docs/benchmarks/0.9/README.md)
+
+WitchUI 是面向 macOS 和 Windows 的事件驱动桌面框架。基础窗口不加载 WebView。可选模块提供声明式布局、虚拟列表、动画、辅助功能与绘图。0.9 是试用候选，应用与原生宿主需要同步构建。
+
+### 从零创建应用
+
+要求 Rust stable、Cargo、Python 3.11 以上。macOS 需要 Xcode Command Line Tools，Windows 需要 MSVC 桌面 C++ 工具和 Windows SDK。从本目录运行以下命令，Windows 可将 python3 换成 py -3。
+
+```sh
+python3 tools/create_app.py notebook ../Notes
+cargo run --locked --release --manifest-path ../Notes/Cargo.toml
+```
+
+也可以选择 hello 色卡或 orbit 动画。模板生成在新的独立目录中，通过本地路径引用当前 SDK。现有项目可以使用 `witchui::prelude::*`。声明式单窗口可直接调用 `run_view(window, model)`。
+
+### 复现性能测试
+
+在有 1× 屏幕的 macOS 桌面执行。对照需要可信的 0.8 源码目录，脚本会编译并运行两个目录的应用。请分开采集截图和性能数据。
+
+```sh
+python3 tools/compare_desk.py ../ab-output --baseline ../WitchUI-0.8 --runs 10
+tools/soak-probe.sh > ../mixed.log
+python3 tools/soak_report.py ../mixed.log --csv ../mixed.csv --require-budget
+```
+
+长测默认 1,800 秒。它使用真实窗口、原生事件和连续单调时钟，在同一进程做滚动、输入、保存、筛选、排序与切换。记录物理内存生命周期峰值，包含每 5 秒采样之间的瞬时高水位。若要快速检查脚本，可设 `WUI_SECONDS=16`，此时报告校验也要显式指定 `--minimum 16`。短测不能视为稳定性验收。
+
+## 原生辅助功能、输入法与文档绘制
+
+[系统桥接](src/accessibility.rs) · [声明式视图适配](src/view/access.rs) · [输入法](src/widgets/input.rs) · [文档叶节点](src/document.rs) · [跨平台测试](tests/platform.rs)
+
+```sh
+cargo run --locked --release --features view,motion,accessibility,vector --example desk
+cargo run --locked --release --features vector,motion,accessibility --example player
+cargo test --locked --features view,accessibility --test platform
+```
+
+- 宿主 ABI 为 9，Rust、Objective-C 与 C++ 要一起重编。默认依赖不包含 AccessKit。启用 `accessibility` 时使用 AccessKit 的 macOS 和 Windows 适配器。声明式 Runtime 自动提供语义树。手绘应用实现 `App::supports_accessibility`、`accessibility` 和 `perform`。仅视觉动画不需要同步语义，语义值确实变化时通过 `accessibility_revision` 标记。
+- 系统请求激活后才生成树。辅助功能操作进入所属窗口的 UI 队列。当前焦点域只包含已挂载内容，弹窗打开时背景控件不接受后台请求。按代际识别控件，失效的节点 ID 不再生效。同一轮提交合并通知，节点顺序稳定时仅发送变化的节点，比较缓存最多 256 个节点。
+- `Ime` 和 `TextState` 的替换、选区和预编辑范围都按 UTF-16 单元计数。组件内部用 UTF-8 字节，替换对齐字素边界。自绘编辑器在 `prepare` 处理点按与测量，在 `draw` 用 `Frame::caret` 提交逻辑坐标。应用未提供文本接口时仍投递原有 Compose 和 Text 事件。
+- macOS 换屏清理位图、滚动条带和图层，按当前屏幕比例重算选区和候选框。Windows 使用每显示器 DPI v2，在实际 HWND 创建后读取 DPI，按 WM_DPICHANGED 的建议矩形移动并更新尺寸、字形和渲染目标。系统输入法使用 IMM32。辅助功能边界换算为物理像素，布局和指针仍使用逻辑单位。
+- `Runtime::with_planes()` 需要 vector 特性。在 macOS 上按列表和周边区域独立复用图层。等高列表可按环形槽位复用完整行，边缘行的缓存键带有裁剪位置。非整数位置、菜单、弹窗或多个列表自动走区域绘制。Windows 由 Direct2D 处理失效区域。只需直接绘制时可去掉 vector 运行工作台。
+- `DocumentLeaf` 为使用原始 Draw 协议的文档提供单节点接入。它即时返回测量结果，拷贝本帧会失效的文字、样式、图片，按横条复用绘制。原始数据只能在同步回调中借用。文档模型、历史、排版、语法着色和数据源由应用持有。含 WitchNotion 试验工程的集成包在 `experiments/native` 中提供 host 功能。
+
+### 复现平台测试
+
+macOS 运行 `tools/platform-probe.sh`，脚本通过原生辅助功能调用新建按钮、设置文本与选区，验证预编辑、候选框和筛选。设置 `WUI_SHOTS` 为已有目录可保存截图。截图会影响内存，单独采集。运行 `WUI_CYCLES=100 tools/windows-probe.sh` 测试 macOS 多窗口回收。脚本名称中的 windows 表示多个窗口。
+
+Windows 可在 PowerShell 中运行以下命令，脚本启动一个独立的演示进程并通过 UI Automation 操作。需要桌面会话。系统只有一种实际 DPI 时会提示跳过混合倍率检查。
+
+```powershell
+cargo build --locked --release --features view,motion,accessibility,vector --example desk
+.\tools\platform-windows.ps1 -Desk .\target\release\examples\desk.exe
+```
+
+还需手动复核 VoiceOver 和 Narrator 的朗读顺序、中文和日文输入法候选窗、长组合串、不同倍率显示器之间移动时的命中与光标。单元测试覆盖模拟缩放和文本范围，不代替这些系统验收。
+
+## 动画与按需刷新
+
+[动画时间线](src/motion.rs) · [自绘播放器](examples/player/main.rs) · [声明式视图](src/view/mod.rs) · [时间线测试](tests/motion.rs)
+
+```sh
+cargo run --release --locked --features vector,motion --example player -- --play
+cargo run --release --locked --features view,motion --example desk
+cargo test --release --locked --features motion,view --test motion
+```
+
+Witch Radio 是动画演示，使用模拟时间、自绘封面和 10,000 条曲目记录。没有音频解码或声音输出。按空格暂停或继续，左右键切歌，上下键调节旋钮，拖动波形定位。Tab 在主视图和曲库间切换。切换过程中可立即反向。切到曲库后模拟播放时钟也暂停。搜索支持曲名、艺人、专辑与编号。退出后不保存操作。右上角可以减少动态效果，系统偏好优先。工作台在侧栏切换和紧凑模式开关中使用同一条动画路径。
+
+### 接入动画
+
+独立启用 `motion` 只新增 simple-easing，不要求 view、vector 或图像解码。禁用时宿主不安装帧时钟。宿主 ABI 已升到 9，需同步重编 Rust 和原生端。
+
+```rust
+use std::time::Duration;
+use witchui::motion::{ease, Timeline, Transition};
+
+let mut tracks = Timeline::default();
+let mut x = 0.0;
+let old = tracks.start("x", x, Transition::ease(250, ease::cubic_out).to(120.0));
+tracks.advance(Duration::from_millis(100), false, |s| x = s.value);
+tracks.start("x", x, Transition::spring(4.5, 0.8).to(0.0));
+assert!(!tracks.cancel(old));
+```
+
+- 在 `App::event` 中设置目标，`wants_frame` 按需返回 true。在 `App::advance(delta, reduced)` 推进时间线、保存采样值并报告更新。让 `damage` 覆盖新旧位置。绘制只读采样结果，同一帧可以重放多次。旧输入路径仍然即时提交。
+- 每个 key 表示一条标量轨道，多个 key 并行。使用 `sequence` 顺序执行关键帧，`delayed` 延迟，`stop` 停止某个属性，`cancel` 按票据取消。原目标被替换后，旧票据不能取消新目标。弹簧继承当前速度，使用欠阻尼闭式解，到时限强制落到目标值。回调里的 `finished` 只在自然结束或减少动态时报告一次。用 `position`、`color` 与 `Transform::between` 将进度映射到位置、颜色、缩放、旋转和透明度；命中可用 `unmap` 逆变换。
+- 声明式 Canvas 可以用 `watch(topic).transition(target, transition)`，然后读取 `Paint::animated`。动画默认只标记节点自身区域。需要跨出节点边界的效果应改用足够大的 Canvas 或在自定义 App 显式合并边界。带代际的节点卸载时取消其轨道。
+- macOS 使用视图的显示链接，旧系统回退一次性定时器。Windows 用一个可等待定时器与消息队列，按窗口维护截止时间。默认隐藏后暂停，`catch_up_when_shown` 可以选择在恢复时追上实际时间。没有活动时停止唤醒。减少动态时可用 `coarse_clock` 请求秒级更新。
+- 在 macOS 运行 `tools/motion-probe.sh` 做窗口测试。可设置 `WUI_ANIM_ONLY=1`、`WUI_SCROLL_ONLY=1`、`WUI_STEPS=1800 WUI_IDLE_TEST=1`、`WUI_THREE=1 WUI_HIDE=1` 分别测量。设置 `WUI_SHOTS` 保存调试截图，截图内存须与测量分开。
+
+## 声明式视图与局部更新
+
+[声明式工作台](examples/desk/declarative.rs) · [运行时](src/view/mod.rs) · [焦点、捕获和测量测试](tests/views.rs)
+
+```sh
+cargo run --release --locked --features view --example desk
+cargo run --release --locked --features view --example desk -- --classic
+cargo test --locked --features view --test views --example desk -- --nocapture
+```
+
+启用 `view` 后，工作台默认运行声明式版本。点击任务名称、所属项目或优先级的表头可依次升序、降序和恢复原序。点击任务名称编辑，点击方框勾选。方向键翻行，空格勾选，回车编辑。输入框支持组合输入。可通过 ⌘N 或 Ctrl+N 打开独立窗口。每个窗口包含 10,000 条演示任务，关闭后丢弃修改。保留了 `--classic` 入口。要复现旧版本性能，请单独构建相应版本。
+
+### 最小示例
+
+```rust
+use witchui::{Text, widgets::Button, view::{Element, Model, Changes, Runtime}};
+
+struct Count(u32);
+impl Model for Count {
+    type Msg = ();
+    type Topic = ();
+    fn view(&self) -> Element<Self> {
+        Element::row([
+            Element::bind((), |m: &Self, _| {
+                Element::label(m.0.to_string(), Text::new(16., 0x242640))
+            }),
+            Element::button("增加", Button::Primary, ()).fixed(88.),
+        ])
+    }
+    fn update(&mut self, _: (), c: &mut Changes<()>) {
+        let next = self.0.saturating_add(1);
+        c.set(&mut self.0, next, ());
+    }
+}
+let app = Runtime::new(Count(0));
+```
+
+用 `run_windows` 的工厂为每个窗口创建一个 `Runtime`。默认特性不引入新的运行依赖，`view` 单独引入 slotmap。宿主 ABI 为 9，Rust 和原生后端需一起重编。图像与矢量特性仍然独立。
+
+- **更新**　`Model::view` 建立常驻结构。`bind(topic, builder)` 在该主题失效时重新声明子树，`watch(topic)` 用于直接读取模型的绘制和测量逻辑。`Changes::set` 比较新旧值，`invalidate` 显式通知，`Runtime::batch` 合并主题。应用负责声明依赖。一次事务扫描已挂载的节点，避免按数据全集遍历。通过 `stats()` 查看最近一次事务与绘制计数。
+- **布局**　行列使用现有 Flex。通过 `fixed`、`track`、`below`、`background` 和 `with_theme` 配置尺寸和样式。绑定的外部轨道设在 `bind` 本身。直接放在 Flow 下的元素可用 `measure` 根据模型和父区域返回 Track，尺寸未变时跳过父布局。Canvas 收到自己的逻辑边界，绘制应留在边界内。需要严格裁剪时使用 `Frame::clipped`。
+- **身份与输入**　同一父级和类型下，显式 key 优先匹配，未指定时按位置匹配。兄弟节点的 key 须唯一。窗口内使用带代际的 NodeId。输入框保留光标、选区与预编辑，模型保存已提交的文字。列表按业务 ID 复用视口内的行，离屏节点销毁。行的动态属性使用 `bind` 或读取最新模型的 Canvas，行结构由 row 构造。跨视口的草稿保存在模型中。
+- **自绘**　`canvas` 配合 `on_event` 可接收指针、拖动、键盘、预编辑和提交文字。通过 `describe` 提供可读名称，`Runtime::semantics` 查询角色、焦点、勾选及文本选区。此接口供宿主查询，尚未接入系统读屏服务。
+- **局部绘制**　每次提交最多保留八个分离矩形，超出时合并。宿主可以扩大或合并重画区域。同一帧只准备一次，绘制阶段只读模型。大幅滚动回退到视口重画，小幅滚动在 macOS 上复用条带。实际绘制量以宿主给出的区域为准。
+
+## 体验 Studio
+
+```sh
+cargo run --locked --release --features studio --example studio
+cargo run --locked --release --features vector --example canvas
+```
+
+[图层实验室](examples/studio/main.rs) 用内置 PNG 和 SVG 图标演示本地合成。点击导入，PNG/JPEG 替换底图，SVG 替换上方图案。拖动图案或底图、滚轮缩放、点击百分比复位。右侧可选择图标、正常/正片叠底/滤色、图案透明度、底图模糊、圆角蒙版和投影。查看原图可暂时绕过这些效果，还原会恢复示例。Esc 取消未完成的导入。每个窗口独立，关闭后丢弃编辑，未提供导出。
+
+| Cargo 特性 | 功能 |
+|---|---|
+| 默认 | 现有工作台和控件，无图片解码器和 SVG 引擎 |
+| accessibility | 原生读屏适配、语义树和辅助功能操作 |
+| motion | 按需时钟、时间线、关键帧与弹簧 |
+| view | 声明式视图、消息、虚拟列表与局部失效 |
+| vector | 矢量、原始 BGRA 位图、透明组和顶层分层接口 |
+| image-decode | 启用 vector 和 image 的 PNG/JPEG 解码 |
+| svg | 启用 vector 和 resvg 静态图标子集，不启用系统字体或外部资源 |
+| effects | 启用 vector 和 CPU 分层合成、蒙版、阴影、分块模糊 |
+| studio | 启用上述所有图形特性与本地图像选择器，不会自动启用 telemetry |
+
+### 使用与预算
+
+```rust
+use witchui::{assets::{self, Budget, Result}, effects::{self, Layer, Blend}, graphics::{Color, Image}};
+
+fn card(png: &[u8], mark: &[u8]) -> Result<(Image, Image)> {
+    let budget = Budget::default();
+    let photo = assets::decode(png, 768, budget)?;
+    let badge = assets::svg(mark, 96, 96, budget)?;
+    let soft = effects::blur(&photo, 3, budget)?;
+    let composite = effects::compose(photo.width(), photo.height(), &[
+        Layer::new(&soft),
+        Layer::new(&badge).at(32, 24).opacity(210).blend(Blend::Screen),
+    ], budget)?;
+    let shadow = effects::shadow(&composite, 4, Color::rgba(0x151630, 100), budget)?;
+    Ok((shadow, composite))
+}
+```
+
+- [assets](src/assets.rs) 接受本地字节，默认限制压缩数据 8 MiB、单图 4,194,304 像素、模糊暂存 1 MiB。像素预算在 PNG/JPEG 完整解码前检查，解码后按长边生成缩略图。资源 ID 对不可变 Image 克隆保持不变。ImageCache 按项目数与字节数淘汰。应用保留的克隆不会因缓存淘汰而失效。上限控制具体资源，不等同进程物理占用上限。
+- SVG 只允许静态形状、路径、分组、线性/径向渐变、裁剪等受限子集。按比例居中栅格化，最大 2 MiB 源数据和 16,384 个 XML 节点。拒绝 DTD、外部引用、嵌入图片、脚本、文字、use 和滤镜。此接口不承诺兼容所有 SVG。解码器和平台仍有单独的内部工作内存。
+- Loader 每个实例按需启动一个工作线程，保留一个最新待处理请求。新版本、取消和销毁会使旧结果失效，已执行中的解码可自行结束。Studio 在 UI 线程获取 WindowId::notifier，后台完成后只发送刷新通知，下一次 prepare 接收结果。窗口生命周期变化使晚到通知失效。App::trim 用于释放可重建的缓存。异步应用层需自行安排任务提交和结果检查。
+- [effects](src/effects.rs) 使用预乘 BGRA8、sRGB 分量。图层按从后到前排列，负偏移按交集裁切。单层蒙版与源图同尺寸，compose_masked 的组蒙版与输出同尺寸。模糊为三次可分离滑动盒式滤波，块周围保留三倍半径的邻域。shadow 返回独立阴影，按偏移减去三倍半径绘制。最大半径 64，过小的暂存预算会返回 Limit。大图片处理建议放入 Loader。Studio 的局部效果在有变化时重新计算，不在每次画布缩放时解码。
+- Frame::opacity_group 对一组绘制结果施加一次透明度。App::retained_planes 在创建窗口时选择是否使用顶层图层。选择使用时，根层只提交背景矩形、平铺图与 overlay，其余内容放在 Frame::plane 或 scaled_plane 中。图层不能嵌套。复用版本覆盖所有影响外观的属性，0 表示重绘。位置变化时只更新合成位置，绘制回调可能被跳过，因此不能使用回调推进状态。要裁剪内容应在图层内部执行。Windows 使用即时裁剪绘制，不使用 macOS 的图层缓存。
+- macOS 矢量画布使用按屏幕裁剪的独立图层，单层最多 16,777,216 像素，活跃层合计预算 12 MiB，超过预算回退至整帧绘制。额外的系统图层与在途图像没有计入这一预算。画布在 1×～2× 之间复用高分辨率节点图层，不改变窗口尺寸或缩放操作数量。缓存和平台光栅化会造成边缘像素差异。
+- 本次宿主 ABI 为 9，请一起重编两端。新增 Event::OpenFile，使用穷举匹配的应用需更新。Windows 交叉编译可用 tools/cross.sh --features studio。Windows 原生文件对话框、DPI、渲染和性能仍需实机复核。
+
+### 复测
+
+在 macOS 运行 tools/studio-probe.sh。WUI_SHOTS 为已有截图目录，WUI_FILE 为测试文件绝对路径，WUI_CYCLES=1 执行 100 次开关窗口和每十次回收。WUI_LONG_ZOOM=1 tools/canvas-probe.sh 执行 2,000 次缩放。截图回读与性能统计应分开。
+
+
+WitchUI 是面向 macOS 与 Windows 的事件驱动 Rust 桌面框架。默认构建延续 0.3，启用 `vector` 后增加 Kurbo 几何计算、Core Graphics 与 Direct2D 矢量绘制。应用使用相同的 Rust 接口。
+
+## 快速体验画布
+
+```sh
+cargo run --release --locked --example canvas --features vector
+cargo run --release --locked --example canvas --features vector -- --stress
+```
+
+普通模式有四个示例节点。压力场景为 1,000 节点、2,000 条曲线。节点图案是内置矢量绘制示例，连接线体现图的拓扑关系，不执行颜色合成或音频处理。画布只在内存中编辑，窗口之间独立，关闭后清空。
+
+| 操作 | 控制方式 |
+|---|---|
+| 选择与拖动 | V 选择工具，拖节点移动。点击连线后拖白色圆柄编辑两个切向量，直接拖线身也可弯曲。右下角可恢复自动曲线 |
+| 平移和缩放 | 拖空白处，或按住空格拖动。H 切换抓手。滚轮围绕指针缩放，macOS 支持捏合；Shift 加滚轮平移。范围 10%～600% |
+| 视图 | 左下角减号、当前百分比、加号、四角图标。0 返回 100%，F 将内容居中适配，缩放受上下限约束 |
+| 节点与连线 | 右上新节点。节点右端圆点拖到另一节点，或 C 连线工具从节点内拖出。双击或 Enter 改名，Enter 确认，Esc 取消 |
+| 历史 | Delete / Backspace 删除选中项。⌘Z / Ctrl+Z 撤销，Shift 配合重做，最多 64 步。拖动过程中 Esc 放弃本次手势 |
+
+## 2D API
+
+使用本地依赖时设置 `witchui = { path = "../WitchUI", features = ["vector"] }`。以下函数可由 App::draw 调用。
+
+```rust
+use witchui::{Frame, Point, graphics::{PathBuilder, Stroke, Transform, Result}};
+
+fn curve(f: &mut Frame<'_>) -> Result {
+    let mut b = PathBuilder::new();
+    b.move_to(Point { x: 0., y: 0. }).cubic_to(
+        Point { x: 80., y: 0. }, Point { x: 60., y: 90. }, Point { x: 140., y: 90. }
+    );
+    let path = b.finish();
+    f.transformed(Transform::translate(20., 20.), |f| {
+        f.stroke_path(&path, 0x6851e6, Stroke::new(3.).round())
+    })?
+}
+```
+
+- [几何接口](core/src/graphics.rs) 提供直线、二次和三次曲线、椭圆弧、填充规则、虚线、线帽、连接方式、线性和径向渐变。路径要先 move_to，close 后另起子路径。角度使用弧度。非法构造参数会触发断言，加载外部路径前需先校验。画刷与位图参数错误通过 Result 返回。
+- Transform::then 按调用顺序组合。Path::contains 做填充命中，Path::distance 在屏幕坐标下计算到中心线的距离，调用者决定选择容差。奇异矩阵不参与命中。clip_path 和 transformed 在作用域结束后恢复状态。
+- Image::bgra 接受调用方解码的预乘 BGRA8，行序从上到下，步长以字节计。单图最大边长 16,384，字节上限 64 MiB。image 绘制单图，tile_image 重复填充当前裁剪区域。没有默认引入 SVG 或图片解码器。
+- [macOS](native/mac/graphics.h) 与 [Windows](native/windows/graphics.h) 使用独立的带类型矢量命令。每个几何缓存最多 64 项，只接收元素数不超过 32 的路径。macOS 额外保留一张不超过 128 KiB 的位图；Windows 目标相关画刷与图像在命令结束时释放。Windows 变换嵌套上限 32。
+- 同一个逻辑帧先调用一次 App::prepare，随后可分区域多次调用 draw。Frame::info 返回窗口内帧序号与启动后经过时间。旧控件可以沿用 draw，新代码建议显式调用 Input::prepare 和只读取状态的 paint / paint_content。避免在 draw 中推进时间或修改业务状态。原生桥接 ABI 已更新为 9，必须一并重新构建两端。穷举匹配 Event 的应用需要处理 Magnify。
+
+### 诊断与构建
+
+- macOS 运行 `tools/canvas-probe.sh`，测试空闲、节点、控制柄、缩放和文本输入。需要截图时把 WUI_SHOTS 设为已存在的绝对目录，截图回读测试与性能测试分开运行。
+- 使用 `--features vector,telemetry` 输出诊断。EVENT 记录输入处理，PASS 记录帧序号、是否首次准备、准备与绘制纳秒及脏区面积。macOS SURFACE 输出文字缓存估算与部分已持有位图字节，未覆盖系统在途图层。Windows END_DRAW 记录提交耗时、文本槽位上限和 DPI 比例。日志会扰动测量，不在默认版本开启。
+- Windows 原生环境运行 `cargo run --release --features vector --example canvas`。诊断时先在 PowerShell 设 `$env:WUI_CANVAS_PROBE="1"`，再运行 `cargo run --release --features vector,telemetry --example canvas`。WINDOW 输出含进程私有提交和工作集，压力序列结束自动关窗。执行完移除该变量。交叉构建使用 `tools/cross.sh --features vector`。
+- 本版已在 Apple Silicon macOS 运行。Windows x64 已交叉编译链接，尚未实机核对字体、DPI、裁剪与性能。
+
+## 基础应用与组件
+
+一个事件驱动的 Rust 原生桌面 UI 框架。将整个 WitchUI 目录复制到任意位置即可独立构建。无需编辑器源码、WebView 或前置代码生成。默认配置的本地 witchui-core 没有第三方依赖。单行输入组件使用 unicode-segmentation 划分用户可见字符。构建期使用 cc 编译平台代码。
 
 ## 快速体验
 
@@ -17,7 +259,7 @@ cargo clippy --locked --workspace --release --all-targets -- -D warnings
 - [任务工作台](examples/desk/main.rs) 提供 10,000 条演示任务。可搜索名称、项目、纯数字编号，在左侧切换状态或项目，选择优先级。点击复选框完成任务，点击任务正文编辑。Tab 与 Shift+Tab 切换焦点，弹窗内 Enter 确认输入，Esc 取消。左下角开关切换行高，保留滚动位置。示例在退出时丢弃修改。
 - [计数器](examples/counter.rs) 支持点击和空格累加，Esc 关闭。
 - [任务队列](examples/queue.rs) 包含 10,000 行变高数据。输入编号按回车定位，上下键选中，空格切换状态，点击右侧状态也可切换。支持滚轮、拖动滚动条和首尾跳转。示例状态保存在内存中。
-- macOS 运行 `tools/package-mac.sh` 生成本地签名的三个 app。默认输出到 target/dist，也可指定输出目录。示例应用的 Info.plist 设置进程内分配器参数，框架不会改系统设置。直接 cargo run 时不会自动应用这些参数。
+- macOS 运行 `tools/package-mac.sh` 生成本地签名的七个 app。默认输出到 target/dist，也可指定输出目录。示例应用的 Info.plist 设置进程内分配器参数，框架不会改系统设置。直接 cargo run 时不会自动应用这些参数。
 - 在 macOS 上交叉编译需安装 `rustup target add x86_64-pc-windows-gnu` 和 Zig。运行 `tools/cross.sh`，可用 ZIG 指定 Zig 可执行文件路径。已测试 Zig 0.14.1。产物在 Cargo 目标目录的 x86_64-pc-windows-gnu/release/examples 下。
 
 ## 在自己的应用中使用

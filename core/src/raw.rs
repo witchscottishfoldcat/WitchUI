@@ -1,6 +1,7 @@
 //! Synchronous ABI for custom renderers. The host borrows data until each call returns.
 use std::ffi::c_void;
 #[repr(C)]
+#[derive(Clone, Copy, Hash)]
 pub struct Style {
     pub a: u32,
     pub b: u32,
@@ -8,7 +9,7 @@ pub struct Style {
     pub color: u32,
 }
 #[repr(C)]
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Draw {
     pub op: i32,
     pub x: f32,
@@ -33,7 +34,7 @@ pub struct Draw {
 }
 pub type Painter = unsafe extern "C" fn(*mut c_void, &mut Draw);
 pub struct Surface {
-    ctx: *mut c_void,
+    pub(crate) ctx: *mut c_void,
     paint: Painter,
     pub x: f32,
     pub y: f32,

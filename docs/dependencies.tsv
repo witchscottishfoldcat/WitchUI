@@ -1,0 +1,84 @@
+name	version	license	source
+accesskit	0.25.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+accesskit_consumer	0.39.3	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+accesskit_macos	0.27.3	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+accesskit_windows	0.35.3	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+adler2	2.0.1	0BSD OR MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+arrayref	0.3.9	BSD-2-Clause	registry+https://github.com/rust-lang/crates.io-index
+arrayvec	0.7.9	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+autocfg	1.5.2	Apache-2.0 OR MIT	registry+https://github.com/rust-lang/crates.io-index
+bitflags	2.13.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+block2	0.5.1	MIT	registry+https://github.com/rust-lang/crates.io-index
+bytemuck	1.25.2	Zlib OR Apache-2.0 OR MIT	registry+https://github.com/rust-lang/crates.io-index
+byteorder-lite	0.1.0	Unlicense OR MIT	registry+https://github.com/rust-lang/crates.io-index
+cc	1.14.0	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+cfg-if	1.0.5	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+crc32fast	1.5.6	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+data-url	0.3.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+euclid	0.22.14	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+fdeflate	0.3.7	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+find-msvc-tools	0.1.18	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+flate2	1.1.11	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+float-cmp	0.9.0	MIT	registry+https://github.com/rust-lang/crates.io-index
+foldhash	0.2.0	Zlib	registry+https://github.com/rust-lang/crates.io-index
+hashbrown	0.17.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+image	0.25.10	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+imagesize	0.15.0	MIT	registry+https://github.com/rust-lang/crates.io-index
+kurbo	0.13.1	Apache-2.0 OR MIT	registry+https://github.com/rust-lang/crates.io-index
+libc	0.2.191	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+log	0.4.35	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+memchr	2.8.4	Unlicense OR MIT	registry+https://github.com/rust-lang/crates.io-index
+miniz_oxide	0.8.9	MIT OR Zlib OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+miniz_oxide	0.9.1	MIT OR Zlib OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+moxcms	0.8.2	BSD-3-Clause OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+num-traits	0.2.19	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+objc-sys	0.3.5	MIT	registry+https://github.com/rust-lang/crates.io-index
+objc2	0.5.3	MIT	registry+https://github.com/rust-lang/crates.io-index
+objc2-app-kit	0.2.2	MIT	registry+https://github.com/rust-lang/crates.io-index
+objc2-core-data	0.2.2	MIT	registry+https://github.com/rust-lang/crates.io-index
+objc2-core-image	0.2.2	MIT	registry+https://github.com/rust-lang/crates.io-index
+objc2-encode	4.1.0	MIT	registry+https://github.com/rust-lang/crates.io-index
+objc2-foundation	0.2.2	MIT	registry+https://github.com/rust-lang/crates.io-index
+objc2-metal	0.2.2	MIT	registry+https://github.com/rust-lang/crates.io-index
+objc2-quartz-core	0.2.2	MIT	registry+https://github.com/rust-lang/crates.io-index
+pico-args	0.5.0	MIT	registry+https://github.com/rust-lang/crates.io-index
+png	0.18.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+polycool	0.4.0	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+proc-macro2	1.0.107	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+pxfm	0.2.2	BSD-3-Clause OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+quote	1.0.47	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+resvg	0.49.0	Apache-2.0 OR MIT	registry+https://github.com/rust-lang/crates.io-index
+rgb	0.8.53	MIT	registry+https://github.com/rust-lang/crates.io-index
+roxmltree	0.21.3	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+shlex	2.0.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+simd-adler32	0.3.10	MIT	registry+https://github.com/rust-lang/crates.io-index
+simple-easing	1.1.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+simplecss	0.2.2	Apache-2.0 OR MIT	registry+https://github.com/rust-lang/crates.io-index
+siphasher	1.0.5	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+slotmap	1.1.1	Zlib	registry+https://github.com/rust-lang/crates.io-index
+smallvec	1.16.6	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+static_assertions	1.1.0	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+strict-num	0.1.1	MIT	registry+https://github.com/rust-lang/crates.io-index
+svgtypes	0.16.2	Apache-2.0 OR MIT	registry+https://github.com/rust-lang/crates.io-index
+syn	2.0.119	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+tiny-skia	0.12.0	BSD-3-Clause	registry+https://github.com/rust-lang/crates.io-index
+tiny-skia-path	0.12.0	BSD-3-Clause	registry+https://github.com/rust-lang/crates.io-index
+unicode-ident	1.0.27	(MIT OR Apache-2.0) AND Unicode-3.0	registry+https://github.com/rust-lang/crates.io-index
+unicode-segmentation	1.14.0	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+usvg	0.49.0	Apache-2.0 OR MIT	registry+https://github.com/rust-lang/crates.io-index
+uuid	1.29.3	Apache-2.0 OR MIT	registry+https://github.com/rust-lang/crates.io-index
+version_check	0.9.5	MIT/Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows	0.62.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-collections	0.3.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-core	0.62.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-future	0.3.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-implement	0.60.2	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-interface	0.59.3	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-link	0.2.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-numerics	0.3.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-result	0.4.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-strings	0.5.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+windows-threading	0.2.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
+zlib-rs	0.6.10	Zlib	registry+https://github.com/rust-lang/crates.io-index
+zune-core	0.5.5	MIT OR Apache-2.0 OR Zlib	registry+https://github.com/rust-lang/crates.io-index
+zune-jpeg	0.5.17	MIT OR Apache-2.0 OR Zlib	registry+https://github.com/rust-lang/crates.io-index

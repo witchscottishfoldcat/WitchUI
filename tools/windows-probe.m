@@ -102,7 +102,8 @@ void wui_test(NSWindow *w, WUIContent *v) {
           check(!wui_post(WUI_REFRESH, 1), 96);
           check(wui_post(WUI_TRIM, 0), 97);
           later(^{
-            cycle(other, 4);
+            const char *value = getenv("WUI_CYCLES");
+            cycle(other, value ? MAX(1, MIN(1000, atoi(value))) : 4);
           });
         });
       });

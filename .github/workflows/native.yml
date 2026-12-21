@@ -1,0 +1,69 @@
+name: Native SDK
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sdk:
+    name: ${{ matrix.os }} / stable
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: '1'
+      RUSTDOCFLAGS: '-D warnings'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          rustc -Vv
+      - name: Check versions, default dependency boundary and license inventory
+        run: python tools/verify_release.py
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint feature combinations
+        run: cargo clippy --locked --release --workspace --all-targets --all-features -- -D warnings
+      - name: Test default features
+        run: cargo test --locked --release --workspace --all-targets
+      - name: Test full features
+        run: cargo test --locked --release --workspace --all-targets --all-features
+      - name: Test minimal feature combinations
+        run: python tools/check_features.py
+      - name: Check documented API
+        run: cargo test --locked --release --workspace --doc --all-features
+      - name: Build SDK docs
+        run: cargo doc --locked --workspace --all-features --no-deps
+      - name: Build and test three independent projects
+        run: python tools/check_templates.py
+      - name: Create, draw and close a native window
+        timeout-minutes: 3
+        run: cargo run --locked --release --example native-smoke --features view,vector,motion,accessibility
+      - name: Link all native applications
+        run: cargo build --locked --release --examples --all-features
+      - name: Save review inputs
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: sdk-${{ matrix.os }}
+          path: |
+            docs/dependencies.tsv
+            release.toml
+            Cargo.lock
+            target/doc/
+          if-no-files-found: error
+          retention-days: 7
