@@ -3,6 +3,7 @@
 import argparse
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -44,6 +45,8 @@ def check(root: Path, target: str | None):
 
 
 if __name__ == "__main__":
+    # Redirected Windows output can default to a legacy code page.
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--out", type=Path, help="Keep generated projects under this directory."

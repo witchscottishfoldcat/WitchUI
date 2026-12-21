@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 SDK = Path(__file__).resolve().parents[1]
@@ -38,6 +39,8 @@ def scaffold(template: str, destination: Path) -> Path:
 
 
 if __name__ == "__main__":
+    # Redirected Windows output can default to a legacy code page.
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("template", choices=TEMPLATES)
     parser.add_argument("destination", type=Path)
