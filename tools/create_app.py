@@ -13,17 +13,20 @@ SDK = Path(__file__).resolve().parents[1]
 TEMPLATES = ("hello", "notebook", "orbit")
 
 
-def scaffold(template: str, destination: Path) -> Path:
+def scaffold(template: str, destination: Path, sdk: Path = SDK) -> Path:
     if template not in TEMPLATES:
         raise ValueError(f"unknown template {template!r}")
     source = SDK / "templates" / template
+    sdk = sdk.resolve()
+    if not (sdk / "Cargo.toml").is_file() or not (sdk / "core/Cargo.toml").is_file():
+        raise ValueError("expected the directory containing the SDK manifests")
     # Don't resolve a dangling symlink at the destination or overwrite contents.
     target = destination.absolute()
     target.mkdir(parents=True, exist_ok=False)
     try:
-        path = Path(os.path.relpath(SDK, target.resolve())).as_posix()
+        path = Path(os.path.relpath(sdk, target.resolve())).as_posix()
     except ValueError:  # Windows drives can differ.
-        path = SDK.as_posix()
+        path = sdk.as_posix()
     manifest = (source / "Cargo.toml").read_text(encoding="utf-8")
     marker = 'path = "../.."'
     if manifest.count(marker) != 1:
@@ -44,9 +47,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("template", choices=TEMPLATES)
     parser.add_argument("destination", type=Path)
+    parser.add_argument(
+        "--sdk", type=Path, default=SDK, help="Path to a separately installed SDK"
+    )
     args = parser.parse_args()
     try:
-        project = scaffold(args.template, args.destination)
+        project = scaffold(args.template, args.destination, args.sdk)
     except FileExistsError:
         parser.error("destination already exists, please choose a new directory")
     print(project)

@@ -28,10 +28,8 @@
     if (closing || clockSuspended || (sender != clockLink && sender != clockTimer))
         return;
     clockTimer = nil;
-#ifdef WUI_MOTION_PROBE
-    ticksDelivered++;
-    printf("TICK,%llu,%u,%.5f\n",(unsigned long long)serial, ticksDelivered,
-           clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6);
+#ifdef WUI_TICK_HOOK
+    WUI_TICK_HOOK(serial, ++ticksDelivered);
 #endif
     [self send:WUI_TICK code:NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion
          flags:0 at:NSZeroPoint delta:NSZeroPoint value:nil];

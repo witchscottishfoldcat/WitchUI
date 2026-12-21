@@ -4,7 +4,24 @@
 
 WitchUI 是面向 macOS 和 Windows 的事件驱动桌面框架。基础窗口不加载 WebView。可选模块提供声明式布局、虚拟列表、动画、辅助功能与绘图。0.9 是试用候选，应用与原生宿主需要同步构建。
 
-### 从零创建应用
+
+## 选择安装内容
+
+| 包 | 内容 | 依赖 |
+|---|---|---|
+| [WitchUI-SDK-0.9.0.zip](SDK.md) | Rust 接口、核心库、双平台原生后端、锁文件、构建脚本和依赖声明 | 可单独使用 |
+| [WitchUI-Apps-0.9.0.zip](apps/README.md) | 七个演示应用及演示素材 | SDK |
+| [WitchUI-DevTools-0.9.0.zip](tools/README.md) | 模板、测试、性能驱动、打包工具、开发文档和 CI | SDK，应用专项检查还需 Apps |
+
+仅开发应用时，下载 SDK 并解压即可。所有包都以 WitchUI 为顶层目录，安装附加包时合并目录。SDK 仍可通过原来的 `path = "../WitchUI"` 依赖。框架不要求 Python、Zig、演示应用或诊断工具。需要本地平台编译工具和对应的 Cargo 依赖。
+
+完整仓库运行 `python3 tools/distribute.py` 可在 dist/ 生成三个独立压缩包和 SHA256SUMS。用 `python3 tools/check_packages.py` 在临时目录验证 SDK 单独构建、外部消费者以及互不依赖的附加包。CI 工作流将 SDK 和附加包作为不同工件保存。
+
+### 从旧版开发命令迁移
+
+开发仓库的根 Cargo 工程只构建 SDK 与核心库。七个示例移到 apps/ 并成为独立二进制目标。原 `cargo run --example desk` 改为 `cargo run --manifest-path apps/Cargo.toml --features desk --bin desk`。原生自测入口改为 `cargo run --manifest-path tools/Cargo.toml --bin native-smoke`。根目录的 `cargo test --workspace` 不会运行其他两个工程，请另执行 `python3 tools/check_workspaces.py`。
+
+### 从零创建应用（需开发工具包）
 
 要求 Rust stable、Cargo、Python 3.11 以上。macOS 需要 Xcode Command Line Tools，Windows 需要 MSVC 桌面 C++ 工具和 Windows SDK。从本目录运行以下命令，Windows 可将 python3 换成 py -3。
 
@@ -32,8 +49,8 @@ python3 tools/soak_report.py ../mixed.log --csv ../mixed.csv --require-budget
 [系统桥接](src/accessibility.rs) · [声明式视图适配](src/view/access.rs) · [输入法](src/widgets/input.rs) · [文档叶节点](src/document.rs) · [跨平台测试](tests/platform.rs)
 
 ```sh
-cargo run --locked --release --features view,motion,accessibility,vector --example desk
-cargo run --locked --release --features vector,motion,accessibility --example player
+cargo run --manifest-path apps/Cargo.toml --locked --release --features view,motion,accessibility,vector --bin desk
+cargo run --manifest-path apps/Cargo.toml --locked --release --features vector,motion,accessibility --bin player
 cargo test --locked --features view,accessibility --test platform
 ```
 
@@ -51,19 +68,19 @@ macOS 运行 `tools/platform-probe.sh`，脚本通过原生辅助功能调用新
 Windows 可在 PowerShell 中运行以下命令，脚本启动一个独立的演示进程并通过 UI Automation 操作。需要桌面会话。系统只有一种实际 DPI 时会提示跳过混合倍率检查。
 
 ```powershell
-cargo build --locked --release --features view,motion,accessibility,vector --example desk
-.\tools\platform-windows.ps1 -Desk .\target\release\examples\desk.exe
+cargo build --manifest-path apps/Cargo.toml --locked --release --features view,motion,accessibility,vector --bin desk
+.\tools\platform-windows.ps1 -Desk .\apps\target\release\desk.exe
 ```
 
 还需手动复核 VoiceOver 和 Narrator 的朗读顺序、中文和日文输入法候选窗、长组合串、不同倍率显示器之间移动时的命中与光标。单元测试覆盖模拟缩放和文本范围，不代替这些系统验收。
 
 ## 动画与按需刷新
 
-[动画时间线](src/motion.rs) · [自绘播放器](examples/player/main.rs) · [声明式视图](src/view/mod.rs) · [时间线测试](tests/motion.rs)
+[动画时间线](src/motion.rs) · [自绘播放器](apps/player/main.rs) · [声明式视图](src/view/mod.rs) · [时间线测试](tests/motion.rs)
 
 ```sh
-cargo run --release --locked --features vector,motion --example player -- --play
-cargo run --release --locked --features view,motion --example desk
+cargo run --manifest-path apps/Cargo.toml --release --locked --features vector,motion --bin player -- --play
+cargo run --manifest-path apps/Cargo.toml --release --locked --features view,motion --bin desk
 cargo test --release --locked --features motion,view --test motion
 ```
 
@@ -93,12 +110,13 @@ assert!(!tracks.cancel(old));
 
 ## 声明式视图与局部更新
 
-[声明式工作台](examples/desk/declarative.rs) · [运行时](src/view/mod.rs) · [焦点、捕获和测量测试](tests/views.rs)
+[声明式工作台](apps/desk/declarative.rs) · [运行时](src/view/mod.rs) · [焦点、捕获和测量测试](tests/views.rs)
 
 ```sh
-cargo run --release --locked --features view --example desk
-cargo run --release --locked --features view --example desk -- --classic
-cargo test --locked --features view --test views --example desk -- --nocapture
+cargo run --manifest-path apps/Cargo.toml --release --locked --features view --bin desk
+cargo run --manifest-path apps/Cargo.toml --release --locked --features view --bin desk -- --classic
+cargo test --locked --features view --test views
+cargo test --manifest-path apps/Cargo.toml --locked --features view --bin desk -- --nocapture
 ```
 
 启用 `view` 后，工作台默认运行声明式版本。点击任务名称、所属项目或优先级的表头可依次升序、降序和恢复原序。点击任务名称编辑，点击方框勾选。方向键翻行，空格勾选，回车编辑。输入框支持组合输入。可通过 ⌘N 或 Ctrl+N 打开独立窗口。每个窗口包含 10,000 条演示任务，关闭后丢弃修改。保留了 `--classic` 入口。要复现旧版本性能，请单独构建相应版本。
@@ -139,11 +157,11 @@ let app = Runtime::new(Count(0));
 ## 体验 Studio
 
 ```sh
-cargo run --locked --release --features studio --example studio
-cargo run --locked --release --features vector --example canvas
+cargo run --manifest-path apps/Cargo.toml --locked --release --features studio --bin studio
+cargo run --manifest-path apps/Cargo.toml --locked --release --features vector --bin canvas
 ```
 
-[图层实验室](examples/studio/main.rs) 用内置 PNG 和 SVG 图标演示本地合成。点击导入，PNG/JPEG 替换底图，SVG 替换上方图案。拖动图案或底图、滚轮缩放、点击百分比复位。右侧可选择图标、正常/正片叠底/滤色、图案透明度、底图模糊、圆角蒙版和投影。查看原图可暂时绕过这些效果，还原会恢复示例。Esc 取消未完成的导入。每个窗口独立，关闭后丢弃编辑，未提供导出。
+[图层实验室](apps/studio/main.rs) 用内置 PNG 和 SVG 图标演示本地合成。点击导入，PNG/JPEG 替换底图，SVG 替换上方图案。拖动图案或底图、滚轮缩放、点击百分比复位。右侧可选择图标、正常/正片叠底/滤色、图案透明度、底图模糊、圆角蒙版和投影。查看原图可暂时绕过这些效果，还原会恢复示例。Esc 取消未完成的导入。每个窗口独立，关闭后丢弃编辑，未提供导出。
 
 | Cargo 特性 | 功能 |
 |---|---|
@@ -194,8 +212,8 @@ WitchUI 是面向 macOS 与 Windows 的事件驱动 Rust 桌面框架。默认�
 ## 快速体验画布
 
 ```sh
-cargo run --release --locked --example canvas --features vector
-cargo run --release --locked --example canvas --features vector -- --stress
+cargo run --manifest-path apps/Cargo.toml --release --locked --bin canvas --features vector
+cargo run --manifest-path apps/Cargo.toml --release --locked --bin canvas --features vector -- --stress
 ```
 
 普通模式有四个示例节点。压力场景为 1,000 节点、2,000 条曲线。节点图案是内置矢量绘制示例，连接线体现图的拓扑关系，不执行颜色合成或音频处理。画布只在内存中编辑，窗口之间独立，关闭后清空。
@@ -237,30 +255,30 @@ fn curve(f: &mut Frame<'_>) -> Result {
 
 - macOS 运行 `tools/canvas-probe.sh`，测试空闲、节点、控制柄、缩放和文本输入。需要截图时把 WUI_SHOTS 设为已存在的绝对目录，截图回读测试与性能测试分开运行。
 - 使用 `--features vector,telemetry` 输出诊断。EVENT 记录输入处理，PASS 记录帧序号、是否首次准备、准备与绘制纳秒及脏区面积。macOS SURFACE 输出文字缓存估算与部分已持有位图字节，未覆盖系统在途图层。Windows END_DRAW 记录提交耗时、文本槽位上限和 DPI 比例。日志会扰动测量，不在默认版本开启。
-- Windows 原生环境运行 `cargo run --release --features vector --example canvas`。诊断时先在 PowerShell 设 `$env:WUI_CANVAS_PROBE="1"`，再运行 `cargo run --release --features vector,telemetry --example canvas`。WINDOW 输出含进程私有提交和工作集，压力序列结束自动关窗。执行完移除该变量。交叉构建使用 `tools/cross.sh --features vector`。
+- Windows 原生环境运行 `cargo run --manifest-path apps/Cargo.toml --release --features vector --bin canvas`。诊断时在 PowerShell 执行 `.\tools\windows-canvas-probe.ps1`。WINDOW 输出含进程私有提交和工作集，压力序列结束自动关窗。交叉构建使用 `tools/cross.sh --features vector`。
 - 本版已在 Apple Silicon macOS 运行。Windows x64 已交叉编译链接，尚未实机核对字体、DPI、裁剪与性能。
 
 ## 基础应用与组件
 
-一个事件驱动的 Rust 原生桌面 UI 框架。将整个 WitchUI 目录复制到任意位置即可独立构建。无需编辑器源码、WebView 或前置代码生成。默认配置的本地 witchui-core 没有第三方依赖。单行输入组件使用 unicode-segmentation 划分用户可见字符。构建期使用 cc 编译平台代码。
+一个事件驱动的 Rust 原生桌面 UI 框架。单独解压 SDK 即可独立构建。无需编辑器源码、WebView 或前置代码生成。默认配置的本地 witchui-core 没有第三方依赖。单行输入组件使用 unicode-segmentation 划分用户可见字符。构建期使用 cc 编译平台代码。
 
 ## 快速体验
 
-需要支持 Rust 2024 的工具链。macOS 需要 Xcode 命令行工具，Windows 原生构建使用带有 Windows SDK 和 C++ 桌面工具的 MSVC 工具链。已验证 macOS arm64 和从 macOS 交叉构建 Windows x64 GNU，Windows 本机编译和运行仍待实机验收。
+需要支持 Rust 2024 的工具链。macOS 需要 Xcode 命令行工具，Windows 原生构建使用带有 Windows SDK 和 C++ 桌面工具的 MSVC 工具链。已验证 macOS arm64 和从 macOS 交叉构建 Windows x64 GNU，拆分版本的 Windows 原生结果以对应的 CI 运行为准。
 
 ```sh
-cargo run --release --locked --example desk
-cargo run --release --locked --example counter
-cargo run --release --locked --example queue
+cargo run --manifest-path apps/Cargo.toml --release --locked --features desk --bin desk
+cargo run --manifest-path apps/Cargo.toml --release --locked --bin counter
+cargo run --manifest-path apps/Cargo.toml --release --locked --bin queue
 cargo test --locked --workspace --release --all-targets
 cargo clippy --locked --workspace --release --all-targets -- -D warnings
 ```
 
-- [任务工作台](examples/desk/main.rs) 提供 10,000 条演示任务。可搜索名称、项目、纯数字编号，在左侧切换状态或项目，选择优先级。点击复选框完成任务，点击任务正文编辑。Tab 与 Shift+Tab 切换焦点，弹窗内 Enter 确认输入，Esc 取消。左下角开关切换行高，保留滚动位置。示例在退出时丢弃修改。
-- [计数器](examples/counter.rs) 支持点击和空格累加，Esc 关闭。
-- [任务队列](examples/queue.rs) 包含 10,000 行变高数据。输入编号按回车定位，上下键选中，空格切换状态，点击右侧状态也可切换。支持滚轮、拖动滚动条和首尾跳转。示例状态保存在内存中。
+- [任务工作台](apps/desk/main.rs) 提供 10,000 条演示任务。可搜索名称、项目、纯数字编号，在左侧切换状态或项目，选择优先级。点击复选框完成任务，点击任务正文编辑。Tab 与 Shift+Tab 切换焦点，弹窗内 Enter 确认输入，Esc 取消。左下角开关切换行高，保留滚动位置。示例在退出时丢弃修改。
+- [计数器](apps/counter.rs) 支持点击和空格累加，Esc 关闭。
+- [任务队列](apps/queue.rs) 包含 10,000 行变高数据。输入编号按回车定位，上下键选中，空格切换状态，点击右侧状态也可切换。支持滚轮、拖动滚动条和首尾跳转。示例状态保存在内存中。
 - macOS 运行 `tools/package-mac.sh` 生成本地签名的七个 app。默认输出到 target/dist，也可指定输出目录。示例应用的 Info.plist 设置进程内分配器参数，框架不会改系统设置。直接 cargo run 时不会自动应用这些参数。
-- 在 macOS 上交叉编译需安装 `rustup target add x86_64-pc-windows-gnu` 和 Zig。运行 `tools/cross.sh`，可用 ZIG 指定 Zig 可执行文件路径。已测试 Zig 0.14.1。产物在 Cargo 目标目录的 x86_64-pc-windows-gnu/release/examples 下。
+- 在 macOS 上交叉编译需安装 `rustup target add x86_64-pc-windows-gnu` 和 Zig。运行 `tools/cross.sh --all-features`，可用 ZIG 指定 Zig 可执行文件路径。已测试 Zig 0.14.1。产物在 Cargo 目标目录的 x86_64-pc-windows-gnu/release 下。
 
 ## 在自己的应用中使用
 

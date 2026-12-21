@@ -10,7 +10,6 @@ static thread_local uint32_t sessionId = 0;
 #endif
 #ifdef WUI_TRACE
 #include <cstdio>
-#include <psapi.h>
 #endif
 #include <memory>
 
@@ -136,8 +135,8 @@ struct WuiWindow : VectorHost {
         if (result == WUI_QUIT && kind != WUI_CLOSE)
             PostMessageW(hwnd, WM_CLOSE, 0, 0);
     }
-#ifdef WUI_TRACE
-#include "probe.inc"
+#ifdef WUI_HARNESS_METHODS
+#include WUI_HARNESS_METHODS
 #endif
     void input(int kind, const wchar_t *s, int len, int cursor = -1) {
         int bytes = WideCharToMultiByte(CP_UTF8, 0, s, len, nullptr, 0, nullptr, nullptr);
@@ -266,12 +265,10 @@ struct WuiWindow : VectorHost {
             resize();
             return 0;
         }
-#ifdef WUI_TRACE
+#ifdef WUI_HARNESS_METHODS
         case WM_TIMER:
-            if (probing && k == probeTimer) {
-                probeStep();
+            if (handleTestTimer(k))
                 return 0;
-            }
             break;
 #endif
         case WM_PAINT: {
@@ -532,11 +529,8 @@ struct Manager {
 #ifdef WUI_MOTION
         h.syncClock(false);
 #endif
-#ifdef WUI_TRACE
-        if (next == 1 && GetEnvironmentVariableW(L"WUI_CANVAS_PROBE", nullptr, 0) > 0) {
-            auto &target = *windows.back();
-            target.probing = SetTimer(win, WuiWindow::probeTimer, 17, nullptr) != 0;
-        }
+#ifdef WUI_HARNESS_METHODS
+        h.onTestWindowShown();
 #endif
         return true;
     }

@@ -89,11 +89,13 @@ def main():
         "native/window.h": f"#define WUI_HOST_ABI {abi}u",
         "native/mac/window.m": "h->abi != WUI_HOST_ABI",
         "native/windows/window.cpp": "app->abi != WUI_HOST_ABI",
-        "examples/desk/declarative.rs": f"WitchUI Desk {short}",
-        "examples/player/main.rs": f"WitchUI {short}",
+        "apps/desk/declarative.rs": f"WitchUI Desk {short}",
+        "apps/player/main.rs": f"WitchUI {short}",
         "tools/package-mac.sh": f"<string>{version}</string>",
         "tools/platform-windows.ps1": f"WitchUI Desk {short}.exe",
     }.items():
+        if file.startswith("apps/") and not (ROOT / "apps").exists():
+            continue  # The SDK + DevTools installation does not need demos.
         check(
             marker in (ROOT / file).read_text(encoding="utf-8"),
             f"{file} missing {marker}",

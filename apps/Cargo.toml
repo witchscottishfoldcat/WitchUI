@@ -1,0 +1,61 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "witchui-apps"
+version = "0.9.0"
+edition = "2024"
+publish = false
+autobins = false
+
+[dependencies]
+witchui = { path = "..", version = "=0.9.0", default-features = false }
+
+[dev-dependencies]
+witchui-core = { path = "../core", version = "=0.9.0" }
+
+[features]
+default = []
+view = ["witchui/view"]
+vector = ["witchui/vector"]
+motion = ["witchui/motion"]
+accessibility = ["witchui/accessibility"]
+telemetry = ["witchui/telemetry"]
+studio = ["vector", "witchui/studio"]
+desk = ["view", "vector", "motion", "accessibility"]
+radio = ["vector", "motion", "accessibility"]
+
+[profile.release]
+codegen-units = 1
+panic = "abort"
+
+[[bin]]
+name = "empty"
+path = "empty.rs"
+
+[[bin]]
+name = "counter"
+path = "counter.rs"
+
+[[bin]]
+name = "queue"
+path = "queue.rs"
+
+[[bin]]
+name = "desk"
+path = "desk/main.rs"
+
+[[bin]]
+name = "canvas"
+path = "canvas/main.rs"
+required-features = ["vector"]
+
+[[bin]]
+name = "studio"
+path = "studio/main.rs"
+required-features = ["studio"]
+
+[[bin]]
+name = "player"
+path = "player/main.rs"
+required-features = ["motion", "vector"]

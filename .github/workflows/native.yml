@@ -35,7 +35,9 @@ jobs:
           rustc -Vv
       - name: Check versions, default dependency boundary and license inventory
         run: python tools/verify_release.py
-      - name: Format
+      - name: Check project boundaries
+        run: python tools/check_consumers.py
+      - name: Format SDK
         run: cargo fmt --all --check
       - name: Lint feature combinations
         run: cargo clippy --locked --release --workspace --all-targets --all-features -- -D warnings
@@ -49,17 +51,43 @@ jobs:
         run: cargo test --locked --release --workspace --doc --all-features
       - name: Build SDK docs
         run: cargo doc --locked --workspace --all-features --no-deps
-      - name: Build and test three independent projects
-        run: python tools/check_templates.py
+      - name: Verify the standalone apps and tools
+        run: python tools/check_workspaces.py
+      - name: Create separate SDK, apps and developer archives
+        run: python tools/distribute.py
+      - name: Build clean SDK, three external projects and isolated add-ons
+        run: python tools/check_packages.py
       - name: Create, draw and close a native window
         timeout-minutes: 3
-        run: cargo run --locked --release --example native-smoke --features view,vector,motion,accessibility
-      - name: Link all native applications
-        run: cargo build --locked --release --examples --all-features
+        run: cargo run --manifest-path tools/Cargo.toml --release --locked --bin native-smoke
+      - name: Verify native macOS development harness
+        if: runner.os == 'macOS'
+        run: tools/desk-probe.sh
+      - name: Link Windows development harness
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:WITCHUI_HARNESS = (Resolve-Path tools/harness).Path
+          cargo build --manifest-path apps/Cargo.toml --release --locked --features vector,telemetry --bin canvas
+      - name: Save standalone SDK
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: witchui-sdk-${{ matrix.os }}
+          path: dist/WitchUI-SDK-*.zip
+          if-no-files-found: error
+      - name: Save optional components
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: witchui-addons-${{ matrix.os }}
+          path: |
+            dist/WitchUI-Apps-*.zip
+            dist/WitchUI-DevTools-*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
       - name: Save review inputs
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: sdk-${{ matrix.os }}
+          name: review-${{ matrix.os }}
           path: |
             docs/dependencies.tsv
             release.toml

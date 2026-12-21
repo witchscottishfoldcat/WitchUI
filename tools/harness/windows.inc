@@ -55,3 +55,14 @@ void probeStep() {
     UpdateWindow(hwnd);
     ++step;
 }
+
+bool handleTestTimer(WPARAM id) {
+    if (!probing || id != probeTimer)
+        return false;
+    probeStep();
+    return true;
+}
+void onTestWindowShown() {
+    if (serial == 1 && GetEnvironmentVariableW(L"WUI_CANVAS_PROBE", nullptr, 0) > 0)
+        probing = SetTimer(hwnd, probeTimer, 17, nullptr) != 0;
+}

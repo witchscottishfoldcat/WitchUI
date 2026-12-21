@@ -60,29 +60,36 @@ def build(src: Path, target: Path, mode: str) -> Path:
         "CARGO_TARGET_DIR": str(target),
         "CFLAGS": "-DWUI_TEST -D" + MODES[mode][0],
     }
-    subprocess.run(
-        [
-            "cargo",
-            "build",
-            "--locked",
-            "--release",
-            "--features",
-            "view,vector,motion,accessibility",
-            "--example",
-            "desk",
-        ],
-        cwd=src,
-        env=env,
-        check=True,
+    split = (src / "apps/Cargo.toml").is_file()
+    command = [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "--features",
+        "view,vector,motion,accessibility",
+    ]
+    env.pop("WITCHUI_HARNESS", None)
+    if split:
+        env["WITCHUI_HARNESS"] = str(src / "tools/harness")
+        command += ["--manifest-path", "apps/Cargo.toml", "--bin", "desk"]
+    else:
+        command += ["--example", "desk"]
+    subprocess.run(command, cwd=src, env=env, check=True)
+    return target / ("release/desk" if split else "release/examples/desk")
+
+
+def harness(src: Path) -> Path:
+    return (
+        src / "tools/harness" if (src / "apps/Cargo.toml").exists() else src / "tools"
     )
-    return target / "release/examples/desk"
 
 
-def compare(old: Path, output: Path, runs: int):
+def compare(old: Path, output: Path, runs: int, modes=MODES):
     if sys.platform != "darwin" or runs < 1:
         raise SystemExit("A macOS desktop and at least one run are required")
     for file in ("desk-probe.m", "paced-probe.m"):
-        if (ROOT / "tools" / file).read_bytes() != (old / "tools" / file).read_bytes():
+        if (harness(ROOT) / file).read_bytes() != (harness(old) / file).read_bytes():
             raise ValueError(f"workload differs: {file}")
     output.mkdir(parents=True, exist_ok=False)
     env = dict(
@@ -93,10 +100,10 @@ def compare(old: Path, output: Path, runs: int):
     # Finish all builds before starting any timed workload.
     binaries = {
         (m, label): build(src, output / "build" / m / label, m)
-        for m in MODES
+        for m in modes
         for label, src in (("old", old), ("new", ROOT))
     }
-    for mode in MODES:
+    for mode in modes:
         folder = output / mode
         folder.mkdir()
         with (folder / "desk.csv").open("w", newline="", encoding="utf-8") as file:
@@ -121,9 +128,9 @@ def compare(old: Path, output: Path, runs: int):
                     time.sleep(0.2)
 
 
-def report(folder: Path) -> str:
+def report(folder: Path, modes=MODES) -> str:
     result = []
-    for mode in MODES:
+    for mode in modes:
         with (folder / mode / "desk.csv").open(encoding="utf-8") as f:
             rows = list(csv.DictReader(f))
         groups = [
@@ -137,7 +144,7 @@ def report(folder: Path) -> str:
             [
                 "### " + {"burst": "突发操作", "paced": "日常节奏"}[mode],
                 "",
-                "| 指标 | 0.8 | 0.9 | 变化 |",
+                "| 指标 | 基线 | 当前 | 变化 |",
                 "|---|---:|---:|---:|",
             ]
         )
@@ -181,10 +188,16 @@ if __name__ == "__main__":
     ap.add_argument(
         "--baseline",
         type=Path,
-        help="local WitchUI 0.8 checkout (omit to read existing CSVs)",
+        help="local WitchUI checkout (omit to read existing CSVs)",
     )
     ap.add_argument("--runs", type=int, default=10)
+    ap.add_argument(
+        "--mode",
+        choices=list(MODES),
+        help="limit both builds and comparison to one workload",
+    )
     args = ap.parse_args()
+    workloads = [args.mode] if args.mode else MODES
     if args.baseline:
-        compare(args.baseline.resolve(), args.output.resolve(), args.runs)
-    print(report(args.output))
+        compare(args.baseline.resolve(), args.output.resolve(), args.runs, workloads)
+    print(report(args.output, workloads))

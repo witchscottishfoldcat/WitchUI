@@ -4,10 +4,11 @@
 
 ### 开发与 CI
 
-在 SDK 根目录使用 Rust stable、Python 3.11 以上和平台编译工具。
+在完整仓库根目录使用 Rust stable、Python 3.11 以上和平台编译工具。
 
 ```sh
 python3 tools/verify_release.py
+python3 tools/check_consumers.py
 cargo fmt --all --check
 cargo clippy --locked --release --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --release --workspace --all-targets
@@ -15,14 +16,15 @@ cargo test --locked --release --workspace --all-targets --all-features
 python3 tools/check_features.py
 cargo test --locked --release --workspace --doc --all-features
 cargo doc --locked --workspace --all-features --no-deps
-python3 tools/check_templates.py
-cargo run --locked --release --example native-smoke --features view,vector,motion,accessibility
-cargo build --locked --release --examples --all-features
+python3 tools/check_workspaces.py
+python3 tools/distribute.py
+python3 tools/check_packages.py
+cargo run --manifest-path tools/Cargo.toml --locked --release --bin native-smoke
 ```
 
 [原生 CI](../.github/workflows/native.yml) 在 push、pull request 和手工触发时分别使用 macOS 与 Windows 托管运行器。任务使用只读仓库权限，不发布 crate、二进制或 Git 标签。编译测试与实际运行测试分开。native-smoke 在主线程创建真正窗口、测量文字、完成首帧、请求关闭，并检查是否收到关闭事件。它需要可用的图形会话，无法打开窗口或超时都会失败。
 
-CI 还会构建并测试仓库外的三个项目。保留的工件包含 Cargo.lock、版本清单、依赖声明与 API 文档。Windows 交叉链接可提前发现编译问题，不能代替 Windows 任务成功的记录。实体输入法、读屏器、不同倍率屏幕拖动和长期性能仍需单独验收。
+CI 在没有演示或工具源码的目录先构建 SDK，再用它编译并测试仓库外的三个项目。随后分别验证 SDK 与 Apps、SDK 与 DevTools 两种安装方式。SDK 单独保存为下载工件，附加包和校验文件在另一个工件中。保留的工件包含 Cargo.lock、版本清单、依赖声明与 API 文档。Windows 交叉链接可提前发现编译问题，不能代替 Windows 任务成功的记录。实体输入法、读屏器、不同倍率屏幕拖动和长期性能仍需单独验收。
 
 ### 依赖与许可证
 

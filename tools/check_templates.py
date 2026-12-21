@@ -10,14 +10,14 @@ from pathlib import Path
 from create_app import SDK, TEMPLATES, scaffold
 
 
-def check(root: Path, target: str | None):
-    if root.resolve().is_relative_to(SDK):
+def check(root: Path, target: str | None, sdk: Path = SDK):
+    if any(root.resolve().is_relative_to(p.resolve()) for p in (SDK, sdk)):
         raise ValueError("the output directory must be outside WitchUI")
     for name in TEMPLATES:
-        project = scaffold(name, root / name)
+        project = scaffold(name, root / name, sdk)
         print(f"Testing {project}", flush=True)
         try:
-            scaffold(name, project)
+            scaffold(name, project, sdk)
         except FileExistsError:
             pass
         else:
@@ -54,10 +54,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--target", help="Cross-link only. The default runs tests natively."
     )
+    parser.add_argument(
+        "--sdk", type=Path, default=SDK, help="Test an extracted standalone SDK"
+    )
     args = parser.parse_args()
     if args.out:
-        check(args.out, args.target)
+        check(args.out, args.target, args.sdk)
     else:
         with tempfile.TemporaryDirectory(prefix="witchui examples ") as tmp:
             os.environ.setdefault("CARGO_TARGET_DIR", str(Path(tmp) / "build"))
-            check(Path(tmp) / "独立示例", args.target)
+            check(Path(tmp) / "独立示例", args.target, args.sdk)

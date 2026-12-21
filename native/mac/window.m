@@ -131,7 +131,7 @@ static void copyClientText(void *ctx, const char *bytes, size_t len) {
     CADisplayLink *clockLink;
     NSTimer *clockTimer;
     BOOL clockSuspended, coarse;
-#ifdef WUI_MOTION_PROBE
+#ifdef WUI_TICK_HOOK
     unsigned ticksDelivered;
 #endif
 #endif
@@ -829,12 +829,7 @@ int wui_run(const WuiHost *h) {
             return 1;
         NSApplication *app = NSApplication.sharedApplication;
 #ifdef WUI_TEST
-#ifdef WUI_MOTION_PROBE
-        if (getenv("WUI_THREE") || getenv("WUI_FOREGROUND"))
-            [app setActivationPolicy:NSApplicationActivationPolicyRegular];
-        else
-#endif
-            [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        [app setActivationPolicy:wui_test_policy()];
 #else
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
 #endif
@@ -877,28 +872,6 @@ int wui_run(const WuiHost *h) {
     }
     return 0;
 }
-#ifdef WUI_TEST
-#ifdef WUI_SOAK
-#include "../../tools/soak-probe.m"
-#elif defined(WUI_PLATFORM)
-#include "../../tools/platform-probe.m"
-#elif defined(WUI_MOTION_PROBE)
-#include "../../tools/motion-probe.m"
-#elif defined(WUI_STUDIO_TEST)
-#include "../../tools/studio-probe.m"
-#elif defined(WUI_CANVAS)
-#include "../../tools/canvas-probe.m"
-#elif defined(WUI_MULTI)
-#include "../../tools/windows-probe.m"
-#elif defined(WUI_PACED)
-#include "../../tools/paced-probe.m"
-#elif defined(WUI_DESK)
-#include "../../tools/desk-probe.m"
-#else
-#include "../../tools/mac-probe.m"
-#endif
-#endif
-
 int wui_copy_text(const uint8_t *bytes, size_t len) {
     @autoreleasepool {
         NSString *s = [[NSString alloc] initWithBytes:bytes

@@ -3,6 +3,7 @@ name = "witchui-core"
 version = "0.9.0"
 edition = "2024"
 publish = false
+include = ["/Cargo.toml", "/src/**"]
 
 [features]
 default = []

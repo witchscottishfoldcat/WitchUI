@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "witchui-tools"
+version = "0.9.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+witchui = { path = "..", version = "=0.9.0", default-features = false, features = ["view", "vector", "motion", "accessibility"] }
+
+[profile.release]
+codegen-units = 1
+panic = "abort"
+
+[[bin]]
+name = "native-smoke"
+path = "native_smoke.rs"

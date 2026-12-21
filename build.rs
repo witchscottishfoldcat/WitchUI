@@ -1,15 +1,18 @@
 fn main() {
     println!("cargo:rerun-if-changed=native");
-    println!("cargo:rerun-if-changed=tools/canvas-probe.m");
-    println!("cargo:rerun-if-changed=tools/studio-probe.m");
-    println!("cargo:rerun-if-changed=tools/mac-probe.m");
-    println!("cargo:rerun-if-changed=tools/desk-probe.m");
-    println!("cargo:rerun-if-changed=tools/windows-probe.m");
-    println!("cargo:rerun-if-changed=tools/paced-probe.m");
-    println!("cargo:rerun-if-changed=tools/motion-probe.m");
-    println!("cargo:rerun-if-changed=tools/soak-probe.m");
-    println!("cargo:rerun-if-changed=tools/platform-probe.m");
+    // Only an explicitly instrumented build supplies a native wrapper.
+    // A normal SDK build never reads a sibling checkout or development files.
+    println!("cargo:rerun-if-env-changed=WITCHUI_HARNESS");
     let mut build = cc::Build::new();
+    let harness = std::env::var_os("WITCHUI_HARNESS").map(std::path::PathBuf::from);
+    if let Some(dir) = &harness {
+        assert!(
+            dir.is_absolute() && dir.is_dir(),
+            "WITCHUI_HARNESS must be an absolute directory"
+        );
+        println!("cargo:rerun-if-changed={}", dir.display());
+        build.include("native").include(dir);
+    }
     if std::env::var_os("CARGO_FEATURE_ACCESSIBILITY").is_some() {
         build.define("WUI_AX", None);
     }
@@ -23,7 +26,7 @@ fn main() {
     }
     if std::env::var_os("CARGO_FEATURE_TELEMETRY").is_some() {
         build.define("WUI_TRACE", None);
-        if std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "windows" {
+        if harness.is_some() && std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "windows" {
             println!("cargo:rustc-link-lib=psapi");
         }
     }
@@ -39,7 +42,7 @@ fn main() {
     match std::env::var("CARGO_CFG_TARGET_OS").unwrap().as_str() {
         "macos" => {
             build
-                .file("native/mac/window.m")
+                .file(harness.map_or_else(|| "native/mac/window.m".into(), |dir| dir.join("mac.m")))
                 .flag("-fobjc-arc")
                 .compile("wui_host");
             for lib in ["Cocoa", "CoreText", "QuartzCore"] {
@@ -50,7 +53,10 @@ fn main() {
             build
                 .cpp(true)
                 .std("c++17")
-                .file("native/windows/window.cpp")
+                .file(harness.map_or_else(
+                    || "native/windows/window.cpp".into(),
+                    |dir| dir.join("windows.cpp"),
+                ))
                 .compile("wui_host");
             for lib in ["d2d1", "dwrite", "user32", "gdi32", "imm32"] {
                 println!("cargo:rustc-link-lib={lib}");

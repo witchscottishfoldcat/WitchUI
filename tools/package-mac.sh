@@ -2,23 +2,23 @@
 set -eu
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
-cargo build --examples --locked --release
+cargo build --manifest-path apps/Cargo.toml --bins --locked --release
 dest="${1:-$CARGO_TARGET_DIR/dist}"
 for example in queue counter desk empty canvas studio player; do
     if [[ $example == studio ]];then
-        cargo build --release --locked --features studio --example studio
+        cargo build --manifest-path apps/Cargo.toml --release --locked --features studio --bin studio
     elif [[ $example == desk ]];then
-        cargo build --release --locked --features view,motion,accessibility,vector --example desk
+        cargo build --manifest-path apps/Cargo.toml --release --locked --features view,motion,accessibility,vector --bin desk
     elif [[ $example == player ]];then
-        cargo build --release --locked --features vector,motion,accessibility --example player
+        cargo build --manifest-path apps/Cargo.toml --release --locked --features vector,motion,accessibility --bin player
     elif [[ $example == canvas ]];then
-        cargo build --release --locked --features vector --example canvas
+        cargo build --manifest-path apps/Cargo.toml --release --locked --features vector --bin canvas
     fi
     if [[ $example == studio ]];then name="WitchUI Studio";elif [[ $example == player ]];then name="WitchUI Radio";elif [[ $example == queue ]]; then name="WitchUI Queue"; elif [[ $example == desk ]]; then name="WitchUI Desk"; elif [[ $example == empty ]];then name="WitchUI Empty";elif [[ $example == canvas ]];then name="WitchUI Canvas";else name="WitchUI Counter"; fi
     name="$name 0.9"
     app="$dest/$name.app"
     mkdir -p "$app/Contents/MacOS"
-    cp "$CARGO_TARGET_DIR/release/examples/$example" "$app/Contents/MacOS/$example.new"
+    cp "$CARGO_TARGET_DIR/release/$example" "$app/Contents/MacOS/$example.new"
     mv "$app/Contents/MacOS/$example.new" "$app/Contents/MacOS/$example"
     cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

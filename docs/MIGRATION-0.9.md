@@ -1,5 +1,9 @@
 # 从 WitchUI 0.8 迁移到 0.9
 
+## 开发仓库拆分
+
+应用依赖的 SDK 路径和 API 保持不变。只需要开发应用时，解压 SDK 即可。演示使用 `cargo run --manifest-path apps/Cargo.toml --features desk --bin desk`；原生自测使用 `cargo run --manifest-path tools/Cargo.toml --bin native-smoke`。原根工程的 `--example` 目标已迁出。详见[演示命令](../apps/README.md)和[开发工具](../tools/README.md)。
+
 ## 先选升级路径
 
 | 原有项目 | 本次操作 |
@@ -66,7 +70,7 @@ run_windows(
 
 ### 4. 验收与回退
 
-在 SDK 目录运行 `python3 tools/verify_release.py`、`python3 tools/check_templates.py` 和 `cargo test --workspace --all-targets --all-features --locked`。macOS 使用 `tools/platform-probe.sh` 检查合成输入与辅助功能。Windows 在交互桌面用 `tools/platform-windows.ps1` 核对 UI Automation，并另测真实输入法。两端都应验证窗口销毁后无无效回调。
+在完整仓库根目录运行 `python3 tools/verify_release.py`、`python3 tools/check_templates.py` 和 `cargo test --workspace --all-targets --all-features --locked`。macOS 使用 `tools/platform-probe.sh` 检查合成输入与辅助功能。Windows 在交互桌面用 `tools/platform-windows.ps1` 核对 UI Automation，并另测真实输入法。两端都应验证窗口销毁后无无效回调。
 
 如果保留了可信的 0.8 源码，可执行 `python3 tools/check_migration.py ../WitchUI-0.8`。检查工具将旧示例原样复制进独立临时项目，使用当前 SDK 编译并运行旧示例测试。它使用离线依赖，请先按发行检查完成全特性构建。
 
