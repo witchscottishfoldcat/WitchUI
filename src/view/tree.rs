@@ -1,6 +1,9 @@
 use super::*;
 use std::mem::{discriminant, take};
 
+#[cfg(feature = "vector")]
+pub(super) const MAX_ROW_PLANES: usize = 48;
+
 #[derive(Default)]
 pub(super) struct Scroll {
     pub list: VirtualList,
@@ -14,6 +17,8 @@ pub(super) struct Node<M: Model> {
     pub children: Vec<NodeId>,
     pub rect: Rect,
     pub parent: Option<NodeId>,
+    #[cfg(feature = "vector")]
+    pub(super) row_revision: u32,
 }
 pub(super) struct Overlay<M: Model> {
     pub root: NodeId,
@@ -26,6 +31,8 @@ pub struct Runtime<M: Model> {
     pub(super) planes: Option<[(Rect, u64); 5]>,
     #[cfg(feature = "vector")]
     pub(super) row_epoch: u64,
+    #[cfg(feature = "vector")]
+    pub(super) scrolled_rows: u8,
     #[cfg(feature = "motion")]
     pub(super) tracks: motion::Timeline<NodeId>,
     pub(super) model: M,
@@ -68,6 +75,8 @@ impl<M: Model> Runtime<M> {
             planes: None,
             #[cfg(feature = "vector")]
             row_epoch: 0,
+            #[cfg(feature = "vector")]
+            scrolled_rows: 0,
             #[cfg(feature = "motion")]
             tracks: motion::Timeline::default(),
             model,
@@ -197,14 +206,48 @@ impl<M: Model> Runtime<M> {
         self.active.iter().copied().find(|id| token(*id) == t)
     }
     pub(super) fn mark(&mut self, r: Rect) {
+        self.mark_region(r, true)
+    }
+    #[cfg(feature = "vector")]
+    fn invalidate_rows(&mut self, r: Rect) {
+        // Revisions belong to mounted rows, not viewport positions. Multiple
+        // invalidations can precede a paint, including a scroll in between.
+        if r != self.screen
+            && self.modal.is_none()
+            && self.menu.is_none()
+            && let [list] = self.lists.as_slice()
+            && let Some(n) = self.nodes.get(*list)
+            && r != n.rect
+            && n.children.len() <= MAX_ROW_PLANES
+        {
+            for i in 0..n.children.len() {
+                let child = self.nodes[*list].children[i];
+                let row = &mut self.nodes[child];
+                // A clipped edge row can still have a full backing image.
+                let hit = intersection(r, row.rect);
+                if hit.w > 0. && hit.h > 0. {
+                    row.row_revision = row.row_revision.wrapping_add(1);
+                    if row.row_revision == 0 {
+                        self.row_epoch = self.row_epoch.wrapping_add(1);
+                    }
+                }
+            }
+            return;
+        }
+        self.row_epoch = self.row_epoch.wrapping_add(1);
+    }
+    pub(super) fn mark_region(&mut self, r: Rect, invalidate_rows: bool) {
+        #[cfg(not(feature = "vector"))]
+        let _ = invalidate_rows;
         if r.w <= 0. || r.h <= 0. {
             return;
         }
         #[cfg(feature = "vector")]
+        if self.planes.is_some() && invalidate_rows && self.hint.is_none() {
+            self.invalidate_rows(r);
+        }
+        #[cfg(feature = "vector")]
         if let Some(planes) = &mut self.planes {
-            if self.hint.is_none() {
-                self.row_epoch = self.row_epoch.wrapping_add(1)
-            }
             for (b, stamp) in planes {
                 let hit = intersection(r, *b);
                 if hit.w > 0. && hit.h > 0. {
@@ -359,6 +402,8 @@ impl<M: Model> Runtime<M> {
                 children: vec![],
                 rect: Rect::default(),
                 parent,
+                #[cfg(feature = "vector")]
+                row_revision: 0,
             })
         };
         if matches!(self.nodes[id].view.kind, Kind::List(..)) {
@@ -468,23 +513,68 @@ impl<M: Model> Runtime<M> {
         }
         state.list.clamp(r, items.len(), h);
         let range = state.list.range(r, items.len(), h);
+        // Only a pure scroll can reuse the status when the visible range
+        // stays put. A model transaction may also change totals or labels.
+        let old_start = state.start;
+        let same_range =
+            self.hint.is_some() && range.start == old_start && range.len() == n.children.len();
+        #[cfg(feature = "vector")]
+        if self.planes.is_some() && self.hint.is_some() {
+            let crossed = state.start.abs_diff(range.start).min(u8::MAX as usize);
+            self.scrolled_rows = self.scrolled_rows.saturating_add(crossed as u8);
+        }
         state.start = range.start;
         state.hot = None;
         let offset = state.list.offset;
+        // A small wheel step often leaves the same rows mounted. The scroll
+        // hint is set only by the input route, never by layout or model edits.
+        if same_range {
+            let start = range.start;
+            for i in 0..range.len() {
+                let child = self.nodes[id].children[i];
+                let y = r.y + (start + i) as f32 * h - offset;
+                self.translate(child, y - self.nodes[child].rect.y);
+            }
+            self.retarget = true;
+            return;
+        }
         let key = n.view.key;
         let items = spec.items;
         let mut prev = take(&mut n.children);
-        let mut next = Vec::with_capacity(range.len());
-        for i in range {
+        // A pure scroll preserves item order. Keep the shared interval, free
+        // outgoing nodes before mounting replacements, and reuse the buffer.
+        // Model edits (including sort/filter) still reconcile by business key.
+        let mut next = if self.hint.is_some() {
+            let end = range.end.saturating_sub(old_start).min(prev.len());
+            let start = range.start.saturating_sub(old_start).min(end);
+            for child in prev.drain(end..) {
+                self.remove(child);
+            }
+            for child in prev.drain(..start) {
+                self.remove(child);
+            }
+            let incoming = range.len() - prev.len();
+            prev.reserve_exact(incoming);
+            prev.resize(range.len(), NodeId::null());
+            prev.rotate_right(old_start.saturating_sub(range.start).min(incoming));
+            take(&mut prev)
+        } else {
+            vec![NodeId::null(); range.len()]
+        };
+        for (pos, i) in range.enumerate() {
             let key = items(&self.model)[i];
             debug_assert!(
-                !next.iter().any(|&n| self.key(n) == Some(key)),
+                !next[..pos].iter().any(|&n| self.key(n) == Some(key)),
                 "duplicate row key"
             );
-            let old = prev
-                .iter()
-                .position(|&n| self.key(n) == Some(key))
-                .map(|p| prev.swap_remove(p));
+            let old = if next[pos].is_null() {
+                prev.iter()
+                    .position(|&n| self.key(n) == Some(key))
+                    .map(|p| prev.swap_remove(p))
+            } else {
+                debug_assert_eq!(self.key(next[pos]), Some(key));
+                Some(next[pos])
+            };
             let child =
                 old.unwrap_or_else(|| self.mount(Some(id), None, row(&self.model, key).key(key)).0);
             let rect = Rect::new(r.x, r.y + i as f32 * h - offset, (r.w - 12.).max(0.), h);
@@ -494,7 +584,7 @@ impl<M: Model> Runtime<M> {
             } else {
                 self.layout(child, rect)
             }
-            next.push(child);
+            next[pos] = child;
         }
         for n in prev {
             self.remove(n)
@@ -599,6 +689,9 @@ impl<M: Model> Runtime<M> {
         }
     }
     pub(super) fn resize(&mut self, v: Viewport) {
+        // prepare() can observe a new viewport before another event arrives.
+        // A pending scroll hint belongs to the old geometry.
+        self.hint = None;
         self.screen = Rect::new(0., 0., v.width, v.height);
         self.layout(self.root, self.screen);
         if let Some(m) = &self.modal {

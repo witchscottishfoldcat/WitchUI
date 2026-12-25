@@ -68,7 +68,9 @@ typedef struct {
 @property(nonatomic, strong) NSData *identity;
 // The common one-line case needs neither an array pair nor boxed end offsets.
 @property(nonatomic, strong) id single;
-@property(nonatomic) NSUInteger lineCount;
+// Store the advance already computed during shaping. A multiline layout
+// gets its count from lines, so this replaces the previous count field.
+@property(nonatomic) CGFloat singleWidth;
 @property(nonatomic, strong) NSMutableArray *lines;
 @property(nonatomic, strong) NSMutableArray<NSNumber *> *ends;
 @property(nonatomic, strong) NSString *str;
@@ -88,6 +90,19 @@ typedef struct {
 static TextCache aCache, bCache;
 static TextCache *committed = &aCache, *building = &bCache;
 static BOOL recording;
+#if defined(WUI_VIEW) && defined(WUI_VECTOR)
+// A row plane already holds its pixels. Avoid retaining a second copy of its
+// layout until a label recurs. Fingerprints only control admission: an early
+// admission on collision cannot bypass the full byte comparison in shape().
+static BOOL rasterizingRow;
+static uint32_t recentLabels[128];
+static BOOL recurringLabel(unsigned hash) {
+    unsigned slot = hash % 128;
+    unsigned previous = recentLabels[slot];
+    recentLabels[slot] = hash;
+    return previous == hash;
+}
+#endif
 // Account for application-owned payloads plus a conservative charge for shaped
 // runs. Core Text's opaque internal allocations are not a hard byte limit.
 static size_t textBudget = 128 * 1024;
@@ -101,16 +116,23 @@ static void trimTextCache(void) {
     if (!recording) {
         dropText(committed);
         dropText(building);
+#if defined(WUI_VIEW) && defined(WUI_VECTOR)
+        memset(recentLabels, 0, sizeof(recentLabels));
+#endif
     }
 }
 static void beginTextFrame(void) {
+#if defined(WUI_VIEW) && defined(WUI_VECTOR)
+    rasterizingRow = NO;
+#endif
     recording = YES;
 }
 static void finishTextFrame(void) {
 #ifdef WUI_VIEW
-    // A small edit or scroll band sees only a fraction of the viewport.
-    // Accumulate short strips. Rotate after a full viewport to bound eviction work.
-    if (building->count < 24 && building->cost < textBudget / 2) {
+    // A small edit or a row can affect several labels. Rotating every 24 lines
+    // discarded both generations before common labels reappeared. Allow
+    // more short lines without raising the byte threshold or cache capacity.
+    if (building->count < 96 && building->cost < textBudget / 2) {
         recording = NO;
         return;
     }
@@ -146,7 +168,13 @@ static void applyFallback(NSMutableAttributedString *a, NSFont *f) {
         while (end < n && ((chars[end] >= 0x4e00 && chars[end] <= 0x9fff) || chars[end] == 0x3002 ||
                            chars[end] == 0xff0c || chars[end] == 0x3001))
             end++;
+#ifdef WUI_VIEW
+        // Short Han words interleaved with IDs are common in lists. Resolve
+        // them before shaping too, keeping isolated glyphs on the system path.
+        if (end - start >= 2) {
+#else
         if (end - start >= 4) {
+#endif
             NSFont *fallback = nil;
             for (int j = 0; j < 8; j++)
                 if (base[j] == f) {
@@ -211,6 +239,10 @@ static WUIShapedLines *shape(Draw *d) {
             return candidate;
         }
     }
+#if defined(WUI_VIEW) && defined(WUI_VECTOR)
+    if (admit && rasterizingRow && d->op == 2 && d->head < 0 && !d->count)
+        admit = recurringLabel(hash);
+#endif
     WUIShapedLines *layout;
     layout = [WUIShapedLines new];
     NSString *str = [[NSString alloc] initWithBytes:d->text
@@ -218,9 +250,16 @@ static WUIShapedLines *shape(Draw *d) {
                                            encoding:NSUTF8StringEncoding];
     NSUInteger len = str.length;
     NSFont *f = font(d->size, d->flags);
+    NSColor *color = rgb(d->color);
+    id ink = color;
+#if defined(WUI_VIEW) && defined(WUI_VECTOR)
+    // A measurement and a plain draw share the same resolved Core Text ink.
+    if ((d->op == 2 || d->op == 7) && !d->count && d->head < 0 && !d->flags)
+        ink = (__bridge id)color.CGColor;
+#endif
     NSMutableAttributedString *a = [[NSMutableAttributedString alloc]
         initWithString:str
-            attributes:@{NSFontAttributeName : f, NSForegroundColorAttributeName : rgb(d->color)}];
+            attributes:@{NSFontAttributeName : f, NSForegroundColorAttributeName : ink}];
     for (size_t i = 0; i < d->count; i++) {
         WuiStyle t = d->styles[i];
         if (t.b > len || t.b <= t.a)
@@ -246,9 +285,11 @@ static WUIShapedLines *shape(Draw *d) {
     // Most short labels and paragraphs fit on one line. Core Text reports
     // its actual advance, so a possible wrap uses the original typesetter.
     CTLineRef single = NULL;
+    CGFloat singleWidth = 0;
     if (len > 0 && len <= 256 && !memchr(d->text, '\n', d->len)) {
         single = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)a);
-        if (CTLineGetTypographicBounds(single, NULL, NULL, NULL) > d->w) {
+        singleWidth = CTLineGetTypographicBounds(single, NULL, NULL, NULL);
+        if (singleWidth > d->w) {
             CFRelease(single);
             single = NULL;
         }
@@ -261,7 +302,7 @@ static WUIShapedLines *shape(Draw *d) {
     layout.descender = f.descender;
     if (single) {
         layout.single = CFBridgingRelease(single);
-        layout.lineCount = 1;
+        layout.singleWidth = singleWidth;
     } else {
         layout.lines = [NSMutableArray array];
         layout.ends = [NSMutableArray array];
@@ -282,7 +323,6 @@ static WUIShapedLines *shape(Draw *d) {
             if (start >= len && !newline)
                 break;
         }
-        layout.lineCount = layout.lines.count;
         CFRelease(ts);
     }
     if (admit && available < 512) {
@@ -300,6 +340,86 @@ static WUIShapedLines *shape(Draw *d) {
     }
     return layout;
 }
+#if defined(WUI_VIEW) && defined(WUI_VECTOR)
+// Reuse the text on either side of a space-delimited decimal field. Keep
+// all whitespace and fractional advances. Full-width, single-line row labels
+// only: fields have an inset clip, and complex text needs the entire line.
+static BOOL drawNumberedRow(Canvas *v, Draw *d) {
+    if (!rasterizingRow || !v->ctx || d->op != 2 || d->w != 1e6f || d->flags || d->count ||
+        d->anchor >= 0 || d->head >= 0 || !d->text || d->len < 12 || d->len > 256 ||
+        !memchr(d->text, ' ', d->len))
+        return NO;
+    const uint8_t *s = d->text;
+    size_t n = d->len, first = 0, last = 0;
+    for (size_t i = 0; i < n;) {
+        uint8_t b = s[i];
+        if (!last && i && s[i - 1] == ' ' && b >= '0' && b <= '9') {
+            size_t j = i + 1;
+            while (j < n && s[j] >= '0' && s[j] <= '9')
+                j++;
+            if (j - i >= 2 && j < n && s[j] == ' ') {
+                first = i;
+                last = j;
+            }
+            i = j;
+        } else if (b >= 0x20 && b < 0x7f) {
+            i++;
+        } else if (b >= 0xe4 && b <= 0xe9 && i + 2 < n && (b != 0xe4 || s[i + 1] >= 0xb8)) {
+            i += 3; // U+4E00..U+9FFF in the borrowed UTF-8 string.
+        } else if (b == 0xc2 && i + 1 < n && s[i + 1] == 0xb7) {
+            i += 2; // Middle dot.
+        } else {
+            return NO;
+        }
+    }
+    if (!last)
+        return NO;
+    CGContextRef c = v->ctx;
+    CGRect clip = CGContextGetClipBoundingBox(c);
+    if (CGRectGetWidth(clip) * v->scale < CGBitmapContextGetWidth(c) - 0.5)
+        return NO;
+    // A unique sentence costs less to shape in one pass. Reuse the admission
+    // filter to detect recurring surrounding text without retaining strings.
+    unsigned pattern = (unsigned)first;
+    for (size_t i = 0; i < first; i++)
+        pattern = pattern * 33 + s[i];
+    for (size_t i = last; i < n; i++)
+        pattern = pattern * 33 + s[i];
+    if (!recurringLabel(pattern))
+        return NO;
+    const size_t cuts[] = {0, first, last, n};
+    WUIShapedLines *parts[3];
+    CGFloat x[3], advance = 0;
+    for (unsigned i = 0; i < 3; i++) {
+        Draw part = *d;
+        part.text = s + cuts[i];
+        part.len = cuts[i + 1] - cuts[i];
+        parts[i] = shape(&part);
+        if (!parts[i].single)
+            return NO;
+        x[i] = advance;
+        advance += parts[i].singleWidth;
+    }
+    // Nothing has been emitted yet, so fallback cannot leave partial text.
+    if (!isfinite(advance) || advance > d->w)
+        return NO;
+    CGFloat ascent = parts[0].ascender, descent = parts[0].descender;
+    CGContextSaveGState(c);
+    CGContextSetTextMatrix(c, CGAffineTransformIdentity);
+    CGContextTranslateCTM(c, d->x, round(d->y + (d->h - ascent + descent) / 2 + ascent));
+    CGContextScaleCTM(c, 1, -1);
+    for (unsigned i = 0; i < 3; i++) {
+        CGContextSetTextPosition(c, x[i], 0);
+        CTLineDraw((__bridge CTLineRef)parts[i].single, c);
+    }
+    CGContextRestoreGState(c);
+    d->cx = d->x;
+    d->cy = d->y;
+    d->height = d->h;
+    d->hit = 0;
+    return YES;
+}
+#endif
 static void raster(void *ptr, Draw *d, WUIShapedLines *cached) {
     Canvas *v = ptr;
     CGContextRef c = v->ctx;
@@ -346,12 +466,16 @@ static void raster(void *ptr, Draw *d, WUIShapedLines *cached) {
     if (d->op == 6)
         c = NULL;
 
+#if defined(WUI_VIEW) && defined(WUI_VECTOR)
+    if (!cached && drawNumberedRow(v, d))
+        return;
+#endif
     WUIShapedLines *layout = cached ?: shape(d);
     CGFloat ascender = layout.ascender, descender = layout.descender;
     NSString *str = layout.str;
     NSUInteger len = str.length;
-    NSUInteger count = layout.lineCount;
     id single = layout.single;
+    NSUInteger count = single ? 1 : layout.lines.count;
     d->height = count * d->h;
     if (d->op == 6)
         return;
@@ -441,7 +565,11 @@ static void raster(void *ptr, Draw *d, WUIShapedLines *cached) {
 }
 static void widthOf(Draw *d) {
     WUIShapedLines *t = shape(d);
-    id l = t.single ?: t.lines.firstObject;
+    if (t.single) {
+        d->cx = t.singleWidth;
+        return;
+    }
+    id l = t.lines.firstObject;
     d->cx = l && l != NSNull.null
                 ? CTLineGetTypographicBounds((__bridge CTLineRef)l, NULL, NULL, NULL)
                 : 0;
