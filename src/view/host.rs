@@ -1,6 +1,12 @@
 use super::*;
 use tree::{intersection, token};
 
+enum RowChange {
+    Select,
+    Hover,
+    HoverOnly,
+}
+
 impl<M: Model> Runtime<M> {
     fn scroll(&mut self, e: Event<'_>) -> bool {
         if !matches!(
@@ -29,7 +35,11 @@ impl<M: Model> Runtime<M> {
                 let can_reuse = self.tracks.is_empty();
                 #[cfg(not(feature = "motion"))]
                 let can_reuse = true;
-                if can_reuse && state.hot.is_none() && matches!(e, Event::Scroll { .. }) {
+                // Row planes track their own hover. A native scroll blit, on
+                // the other hand, would copy the old highlight into a new row.
+                let had_hover = state.hot.is_some();
+                if can_reuse && self.controls.pressed.is_none() && matches!(e, Event::Scroll { .. })
+                {
                     self.hint = Some(ScrollHint {
                         content: Rect { w: r.w - 12., ..r },
                         delta: state.list.offset - previous,
@@ -40,9 +50,10 @@ impl<M: Model> Runtime<M> {
                 self.sync_rows(id, None);
                 self.refresh();
                 self.mark(r);
-                if self
-                    .damage
-                    .is_some_and(|d| d.x != r.x || d.w != r.w || d.y != r.y)
+                if had_hover
+                    || self
+                        .damage
+                        .is_some_and(|d| d.x != r.x || d.w != r.w || d.y != r.y)
                 {
                     self.hint = None
                 }
@@ -60,12 +71,16 @@ impl<M: Model> Runtime<M> {
         }
         None
     }
-    fn row_state(&mut self, id: NodeId, key: Option<usize>, select: bool) {
+    fn row_state(&mut self, id: NodeId, key: Option<usize>, change: RowChange) {
         let n = &mut self.nodes[id];
         let Kind::List(_, s) = &mut n.view.kind else {
             return;
         };
-        let slot = if select { &mut s.selected } else { &mut s.hot };
+        let slot = if matches!(change, RowChange::Select) {
+            &mut s.selected
+        } else {
+            &mut s.hot
+        };
         if *slot == key {
             return;
         }
@@ -74,7 +89,10 @@ impl<M: Model> Runtime<M> {
             let child = self.nodes[id].children[i];
             let k = self.key(child);
             if k == old || k == key {
-                self.mark(intersection(self.nodes[id].rect, self.nodes[child].rect))
+                self.mark_region(
+                    intersection(self.nodes[id].rect, self.nodes[child].rect),
+                    !matches!(change, RowChange::HoverOnly),
+                )
             }
         }
     }
@@ -105,7 +123,7 @@ impl<M: Model> Runtime<M> {
                 } else {
                     (spec.activate)(k)
                 };
-                self.row_state(id, Some(k), true);
+                self.row_state(id, Some(k), RowChange::Select);
                 self.commit([msg]);
                 return;
             }
@@ -116,7 +134,7 @@ impl<M: Model> Runtime<M> {
         s.list.reveal(r, j, s.height);
         let moved = prev != s.list.offset;
         self.controls.focus = Some(token(id));
-        self.row_state(id, Some(k), true);
+        self.row_state(id, Some(k), RowChange::Select);
         if moved {
             self.sync_rows(id, None);
             self.refresh();
@@ -194,7 +212,19 @@ impl<M: Model> Runtime<M> {
                                 && before.hot != after.hot
                                 && (before.hot == Some(t) || after.hot == Some(t))
                             {
-                                self.row_state(list, (after.hot == Some(t)).then_some(k), false)
+                                let change = if matches!(
+                                    e,
+                                    Event::Pointer {
+                                        phase: Pointer::Move | Pointer::Leave,
+                                        ..
+                                    }
+                                ) && before.pressed.is_none()
+                                {
+                                    RowChange::HoverOnly
+                                } else {
+                                    RowChange::Hover
+                                };
+                                self.row_state(list, (after.hot == Some(t)).then_some(k), change)
                             }
                         } else if !matches!(self.nodes[id].view.kind, Kind::List(..)) {
                             self.mark(inset(self.nodes[id].rect, -3.))
@@ -288,7 +318,7 @@ impl<M: Model> Runtime<M> {
         }
         if let Some(id) = reply.clicked.and_then(|t| self.lookup(t)) {
             if let Some((list, k)) = self.row_of(id) {
-                self.row_state(list, Some(k), true);
+                self.row_state(list, Some(k), RowChange::Select);
                 self.controls.focus = Some(token(list));
             }
             if let Kind::Menu(menu, ..) = &mut self.nodes[id].view.kind {
@@ -616,10 +646,24 @@ impl<M: Model> App for Runtime<M> {
         self.paint_pass(f)
     }
 }
+// During a fast scroll, the last incoming row may expose just a few pixels.
+// Rasterize those pixels at full scale rather than paying for another row of
+// cold glyphs in the same frame. Never trim an outgoing or already visible row.
+#[cfg(feature = "vector")]
+fn row_backing(whole: Rect, slice: Rect, delta: f32) -> Rect {
+    let entering = (delta > 0. && slice.y == whole.y)
+        || (delta < 0. && slice.y + slice.h == whole.y + whole.h);
+    if entering && delta.abs() >= whole.h * 0.5 && slice.h <= (whole.h * 0.2).min(12.) {
+        slice
+    } else {
+        whole
+    }
+}
+
 impl<M: Model> Runtime<M> {
     /// Stable slots in painter order form a ring. A full row can move
-    /// without rerasterization. Edge slices include the source offset in
-    /// their cache key. Non-integral positions use the ordinary list plane.
+    /// without rerasterization. A cropped backing must never be reused
+    /// as a complete row. Non-integral positions use the ordinary list plane.
     #[cfg(feature = "vector")]
     fn paint_rows(&mut self, f: &mut Frame<'_>, r: Rect) -> bool {
         use std::hash::{DefaultHasher, Hash, Hasher};
@@ -637,7 +681,7 @@ impl<M: Model> Runtime<M> {
             return false;
         };
         let cap = (r.h / s.height).ceil() as usize + 1;
-        if cap > 48
+        if cap > tree::MAX_ROW_PLANES
             || n.rect != r
             || n.children.is_empty()
             || (spec.items)(&self.model).len() < cap
@@ -659,16 +703,42 @@ impl<M: Model> Runtime<M> {
         }
         let mut stats = self.stats;
         let rail = Rect::new(r.x + r.w - 12., r.y, 12., r.h);
+        // Limit partial rasterization to the first two viewports of movement.
+        // Once glyphs are warm, painting a row twice costs more than it saves.
+        let cold_scroll = self
+            .hint
+            .filter(|_| usize::from(self.scrolled_rows) <= 2 * (cap - 1));
         for slot in 0..cap {
             let offset = (slot + cap - start % cap) % cap;
             if let Some(&child) = self.nodes[id].children.get(offset) {
-                let whole = self.nodes[child].rect;
+                let row = &self.nodes[child];
+                let whole = row.rect;
                 let slice = intersection(r, whole);
                 let mut hash = DefaultHasher::new();
-                (child, self.row_epoch, whole.h.to_bits(), bg).hash(&mut hash);
-                let stamp = hash.finish() | 1 << 63;
-                let _ = f.row_plane(whole, slice, stamp, |f| {
-                    f.fill(whole, bg, 0.);
+                // Include the exact hot control: moving between buttons in
+                // the same row can change its appearance without changing its key.
+                let hover = (s.hot == self.key(child)).then_some(self.controls.hot);
+                (
+                    child,
+                    self.row_epoch,
+                    row.row_revision,
+                    whole.h.to_bits(),
+                    bg,
+                    hover,
+                )
+                    .hash(&mut hash);
+                let backing =
+                    cold_scroll.map_or(whole, |hint| row_backing(whole, slice, hint.delta));
+                let stamp = if backing == whole {
+                    hash.finish() | 1 << 63
+                } else {
+                    0
+                };
+                let _ = f.row_plane(backing, slice, stamp, |f| {
+                    // An opaque row background covers the entire backing.
+                    if row.view.bg.is_none() {
+                        f.fill(whole, bg, 0.);
+                    }
                     self.paint_row(child, s, &mut f.region(whole), whole, &mut stats);
                     Ok(())
                 });
@@ -678,7 +748,22 @@ impl<M: Model> Runtime<M> {
             }
         }
         self.stats = stats;
-        let _ = f.plane(rail, 0, |f| {
+        // The rail depends on the scrollbar geometry, not on the individual
+        // rows. Keep a separate stamp namespace from rows and region planes.
+        let mut rail_key = DefaultHasher::new();
+        (
+            id,
+            (spec.items)(&self.model).len(),
+            s.list.offset.to_bits(),
+            s.height.to_bits(),
+            r.y.to_bits(),
+            r.h.to_bits(),
+            bg,
+            self.theme.surface,
+        )
+            .hash(&mut rail_key);
+        let rail_stamp = (rail_key.finish() & !(1 << 63)) | 7;
+        let _ = f.plane(rail, rail_stamp, |f| {
             f.fill(rail, self.theme.surface, 0.);
             self.paint_pass(&mut f.region(rail));
             Ok(())
@@ -726,4 +811,198 @@ impl<M: Model> Runtime<M> {
         }
         self.stats = stats;
     }
+}
+
+#[cfg(all(test, feature = "vector", target_os = "macos"))]
+// Both fixtures use a root list, so the final plane belongs to its rail.
+fn row_plane_probe<M: Model>(view: Viewport) -> impl FnMut(&mut Runtime<M>) -> (usize, bool) {
+    use std::ffi::c_void;
+    use witchui_core::raw::{Draw, Surface};
+    // Simulate a host caching VBEGIN stamps in painter order. VEND has no payload.
+    #[repr(C)]
+    struct Header {
+        op: u32,
+        rule: u32,
+        paint: u32,
+        color: u32,
+        id: u64,
+    }
+    #[derive(Default)]
+    struct Cache {
+        stamps: [u64; 8],
+        cursor: usize,
+        last_miss: bool,
+    }
+    unsafe extern "C" fn vector(p: *mut c_void, cmd: *const c_void) -> i32 {
+        // SAFETY: Frame passes a native/vector.h command and the live Cache below.
+        let op = unsafe { *cmd.cast::<u32>() };
+        if op != 9 {
+            return 0;
+        }
+        let stamp = unsafe { (*cmd.cast::<Header>()).id };
+        let cache = unsafe { &mut *p.cast::<Cache>() };
+        let prev = std::mem::replace(&mut cache.stamps[cache.cursor], stamp);
+        cache.cursor += 1;
+        cache.last_miss = stamp == 0 || prev != stamp;
+        if cache.last_miss { 0 } else { 2 }
+    }
+    unsafe extern "C" fn draw(_: *mut c_void, _: &mut Draw) {}
+    let mut cache = Cache::default();
+    move |r: &mut Runtime<M>| {
+        cache.cursor = 0;
+        // SAFETY: The surface and its synchronous callbacks never escape this invocation.
+        let surface = unsafe { Surface::new(std::ptr::from_mut(&mut cache).cast(), draw, 0., 0.) };
+        let mut caret = Rect::default();
+        let mut frame = unsafe { Frame::new(&surface, view, &mut caret).with_vector(Some(vector)) };
+        r.prepare(&frame);
+        r.draw(&mut frame);
+        (r.stats().rows_painted, cache.last_miss)
+    }
+}
+
+#[cfg(all(test, feature = "vector", target_os = "macos"))]
+#[test]
+fn hover_reuses_other_rows_and_never_blits_a_stale_highlight() {
+    struct Table;
+    impl Model for Table {
+        type Msg = usize;
+        type Topic = ();
+        fn view(&self) -> Element<Self> {
+            Element::virtual_list(
+                List {
+                    items: |_| &[1, 2, 3, 4, 5, 6],
+                    row_height: |_| 30.,
+                    row: |_, id| {
+                        Element::row([
+                            Element::button("left", Button::Quiet, id),
+                            Element::button("right", Button::Quiet, id),
+                        ])
+                    },
+                    activate: |id| id,
+                    toggle: |id| id,
+                    empty: "",
+                },
+                (),
+            )
+        }
+        fn update(&mut self, _: usize, c: &mut Changes<()>) {
+            c.invalidate(())
+        }
+    }
+    let view = Viewport {
+        width: 240.,
+        height: 90.,
+        scale: 1.,
+    };
+    let mut r = Runtime::new(Table).with_planes();
+    let mut paint = row_plane_probe(view);
+    let hover = |x, y| Event::Pointer {
+        phase: Pointer::Move,
+        at: Point { x, y },
+        modifiers: Modifiers::default(),
+    };
+    r.event(Event::Resize(view));
+    assert_eq!(paint(&mut r), (3, true));
+    r.event(hover(20., 10.));
+    assert_eq!(paint(&mut r), (1, false));
+    r.event(hover(180., 10.));
+    assert_eq!(paint(&mut r), (1, false));
+    r.event(hover(20., 40.));
+    assert_eq!(paint(&mut r), (2, false));
+    r.event(Event::Scroll {
+        at: Point { x: 20., y: 40. },
+        delta: Point { x: 0., y: 30. },
+        modifiers: Modifiers::default(),
+    });
+    assert!(r.scroll_hint().is_none());
+    assert_eq!(paint(&mut r), (2, true));
+    r.dispatch(1);
+    assert_eq!(paint(&mut r), (3, false));
+}
+
+#[cfg(all(test, feature = "vector", target_os = "macos"))]
+#[test]
+fn row_revisions_follow_the_item_until_its_plane_is_replaced() {
+    struct Rows([usize; 10]);
+    impl Model for Rows {
+        type Msg = usize;
+        type Topic = usize;
+        fn view(&self) -> Element<Self> {
+            Element::virtual_list(
+                List {
+                    items: |_| &[1, 2, 3, 4, 5, 6, 7, 8, 9],
+                    row_height: |_| 30.,
+                    row: |_, id| {
+                        Element::row([
+                            Element::bind(id, |m: &Rows, k| {
+                                Element::label(m.0[k].to_string(), Text::new(14., 0))
+                            })
+                            .key(id),
+                            Element::canvas(|_, _, _| {}).watch(id),
+                        ])
+                    },
+                    activate: |i| i,
+                    toggle: |i| i,
+                    empty: "",
+                },
+                0,
+            )
+        }
+        fn update(&mut self, id: usize, c: &mut Changes<usize>) {
+            self.0[id] += 1;
+            c.invalidate(id);
+        }
+    }
+    let view = Viewport {
+        width: 240.,
+        height: 90.,
+        scale: 1.,
+    };
+    let scroll = |y| Event::Scroll {
+        at: Point { x: 20., y: 40. },
+        delta: Point { x: 0., y },
+        modifiers: Modifiers::default(),
+    };
+    let mut paint = row_plane_probe(view);
+    let mut r = Runtime::new(Rows([0; 10])).with_planes();
+    r.event(Event::Resize(view));
+    assert_eq!(paint(&mut r), (3, true));
+    r.dispatch(2);
+    assert_eq!(paint(&mut r), (1, false));
+    assert_eq!(paint(&mut r), (0, false));
+    r.batch([1, 3, 1]);
+    assert_eq!(paint(&mut r), (2, false));
+    r.dispatch(2);
+    r.dispatch(2);
+    r.event(scroll(30.));
+    // The moved, edited row and the newly exposed row both need paint.
+    assert_eq!(paint(&mut r), (2, true));
+    r.event(scroll(90.));
+    assert_eq!(paint(&mut r), (3, true));
+    assert_eq!(r.dispatch(2), Update::Idle);
+    r.dispatch(6);
+    assert_eq!(paint(&mut r), (1, false));
+    r.event(scroll(-120.));
+    assert_eq!(paint(&mut r), (3, true));
+    r.dispatch(0);
+    assert_eq!(paint(&mut r), (3, false));
+}
+
+#[cfg(all(test, feature = "vector"))]
+#[test]
+fn only_a_thin_newly_entering_edge_can_use_a_partial_backing() {
+    let row = Rect::new(5., 100., 150., 50.);
+    let head = Rect { h: 6., ..row };
+    let tail = Rect {
+        y: 144.,
+        h: 6.,
+        ..row
+    };
+    assert_eq!(row_backing(row, head, 56.), head);
+    assert_eq!(row_backing(row, tail, -56.), tail);
+    assert_eq!(row_backing(row, head, -56.), row);
+    assert_eq!(row_backing(row, tail, 56.), row);
+    assert_eq!(row_backing(row, head, 2.), row);
+    assert_eq!(row_backing(row, Rect { h: 11., ..row }, 56.), row);
+    assert_eq!(row_backing(row, row, 56.), row);
 }

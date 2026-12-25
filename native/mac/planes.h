@@ -88,6 +88,9 @@ static int planeCommand(void *ctx, const void *command) {
     WUIPlanes *stack = (__bridge WUIPlanes *)c->planes;
     NSView *view = stack->owner;
     if (v->op == VEND) {
+#ifdef WUI_VIEW
+        rasterizingRow = NO;
+#endif
         if (!stack->active || !c->ctx)
             return 1;
         CGImageRef img = CGBitmapContextCreateImage(c->ctx);
@@ -197,10 +200,16 @@ static int planeCommand(void *ctx, const void *command) {
         l.stamp = 0;
         return 1;
     }
+#ifdef WUI_VIEW
+    rasterizingRow = row;
+#endif
     stack->active = l;
     CGFloat sx = w / r.size.width, sy = h / r.size.height;
     CGContextTranslateCTM(c->ctx, -NSMinX(r) * sx, NSMaxY(r) * sy);
     CGContextScaleCTM(c->ctx, sx, -sy);
-    CGContextClipToRect(c->ctx, b);
+    // Row backings already map b exactly to the bitmap, including an edge
+    // slice. Only ordinary planes can have an expanded integral backing.
+    if (!row)
+        CGContextClipToRect(c->ctx, b);
     return 0;
 }
