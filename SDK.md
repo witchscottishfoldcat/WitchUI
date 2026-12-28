@@ -56,4 +56,4 @@ Run `cargo run --release` in your app directory. Your application maintains its 
 
 Extract [Apps](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-Apps-0.9.0.zip) or [DevTools](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/WitchUI-DevTools-0.9.0.zip) into the same parent directory as the SDK. Merge the `WitchUI/` folders so the add-ons live at `WitchUI/apps/` and `WitchUI/tools/`. All three packages are source archives. To check an archive before extraction, compare its SHA-256 against [SHA256SUMS](https://github.com/witchscottishfoldcat/WitchUI/releases/download/v0.9.0/SHA256SUMS).
 
-The project license has not been specified. See [dependency declarations](docs/dependencies.tsv) for third-party metadata.
+WitchUI uses [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). See Section 2 for the Anthropic exclusion and the provision for independent users. See [dependency declarations](docs/dependencies.tsv) for third-party metadata.

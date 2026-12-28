@@ -32,14 +32,14 @@ GitHub Actions runs on macOS and Windows for pushes, pull requests and manual di
 
 1. Confirm that `release.toml`, both SDK manifests, workspace versions, template constraints, native ABI and download links agree.
 2. Run the checks above, then verify the two CI jobs on the exact commit being tagged.
-3. From a clean checkout of that commit, run `python3 tools/distribute.py`. The three ZIP files in `dist/` have disjoint contents under a common `WitchUI/` directory. Check each file against `dist/SHA256SUMS`.
+3. From a clean checkout of that commit, run `python3 tools/distribute.py`. The three ZIP files in `dist/` share only the identical `LICENSE` file under a common `WitchUI/` directory. Check each file against `dist/SHA256SUMS`.
 4. Attach the three files and checksum manifest to the matching release. Verify the published downloads before announcing the release.
 
 ## License inventory
 
 [dependencies.tsv](dependencies.tsv) records locked third-party versions, declared licenses and sources across optional features, platforms and build dependencies. Review Cargo.lock before running `python3 tools/verify_release.py --refresh`, then review the inventory diff. The ordinary check never rewrites the inventory.
 
-Both local SDK crates have `publish = false` and no project license has been selected. GitHub source downloads do not publish packages to crates.io. The optional `--publication` check reports outstanding crate publishing requirements and does not upload anything.
+Both local SDK crates have `publish = false` and reference the [MITNC-1.0 license](../LICENSE). GitHub source downloads do not publish packages to crates.io. The optional `--publication` check reports outstanding crate publishing requirements and does not upload anything.
 
 ## Performance checks
 

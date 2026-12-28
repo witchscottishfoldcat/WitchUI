@@ -104,4 +104,4 @@ These features are opt-in. The SDK can be used without Python, the demo assets o
 
 This is a preview. Verify IME behavior, screen-reader navigation and mixed-DPI transitions on your target hardware. Please include OS, display scale, enabled features and reproduction steps when [reporting a problem](https://github.com/witchscottishfoldcat/WitchUI/issues).
 
-**Licensing.** The project has no top-level license yet. The [third-party license inventory](docs/dependencies.tsv) describes dependencies only. The Rust packages are distributed here as source archives and have `publish = false`.
+**Licensing.** WitchUI uses [MIT + NO CLAUDE (MITNC-1.0)](LICENSE), a source-available license that excludes Anthropic and related parties as defined in Section 2. This restriction falls outside the [Open Source Definition](https://opensource.org/osd). The [third-party license inventory](docs/dependencies.tsv) describes dependencies only. The Rust packages are distributed here as source archives and have `publish = false`.

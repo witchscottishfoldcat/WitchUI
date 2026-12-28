@@ -4,6 +4,7 @@ build.rs
 core/Cargo.toml
 release.toml
 SDK.md
+LICENSE
 docs/dependencies.tsv
 core/src/graphics.rs
 core/src/lib.rs
