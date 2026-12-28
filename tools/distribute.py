@@ -1,4 +1,4 @@
-"""Build three disjoint source archives. No Git checkout or system archiver needed."""
+"""Build three source archives sharing only LICENSE. No Git checkout or system archiver needed."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ def files() -> dict[str, list[str]]:
         "Cargo.lock",
         "core/Cargo.toml",
         "SDK.md",
+        "LICENSE",
         "release.toml",
         "build.rs",
         "docs/dependencies.tsv",
@@ -74,6 +75,9 @@ def files() -> dict[str, list[str]]:
     }
     if sdk & apps or sdk & dev or apps & dev:
         raise ValueError("source archives must not overwrite one another")
+    # Each archive must carry the same license even when downloaded alone.
+    apps.add("LICENSE")
+    dev.add("LICENSE")
     for name in sdk | apps | dev:
         p = ROOT / name
         if not p.is_file() or p.resolve() != p:

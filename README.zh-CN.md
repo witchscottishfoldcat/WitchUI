@@ -1,5 +1,7 @@
 # WitchUI 0.9 · Rust 原生桌面 UI 试用版
 
+**许可协议**　WitchUI 采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。第 2 条明确排除 Anthropic 及其中列明的关联方，因此该协议不符合 [OSI 开源定义](https://opensource.org/osd)第 5 条。
+
 [English](README.md) · [最小 API](docs/API-0.9.zh-CN.md) · [从 0.8 迁移](docs/MIGRATION-0.9.zh-CN.md) · [独立应用模板](templates/README.zh-CN.md) · [双平台 CI](.github/workflows/native.yml) · [版本和许可检查](docs/RELEASE.zh-CN.md) · [本次实测](docs/benchmarks/0.9/README.zh-CN.md)
 
 WitchUI 是面向 macOS 和 Windows 的事件驱动桌面框架。基础窗口不加载 WebView。可选模块提供声明式布局、虚拟列表、动画、辅助功能与绘图。0.9 是试用候选，应用与原生宿主需要同步构建。
